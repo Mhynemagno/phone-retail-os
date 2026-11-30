@@ -63,41 +63,51 @@ that fixes or reverts it (roll forward), test it locally, and promote it the sam
 
 Local settings live in `supabase/config.jsonc`; remote projects need the equivalent by hand:
 
-- **Authentication → Sign In / Providers:** disable "Allow new users to sign up" (staff join by invite only).
+- **Authentication → Sign In / Providers:** **enable** "Allow new users to sign up" and keep **"Confirm email" on**.
+  Company owners sign up at `/signup`; their company is only created after they confirm their email, and an
+  unconfirmed or company-less account can see and do nothing. Staff still join by invite. (Before public launch,
+  also turn on **Attack Protection → CAPTCHA** with Turnstile or hCaptcha keys, and add the widget to `/signup`.)
 - **Authentication → URL Configuration:** Site URL = the app URL for that environment; add redirect URLs
   `https://<app-domain>/**` (and `https://*-mhynemagno1.vercel.app/**` for dev previews).
+- **Authentication → Emails → Confirm signup:** subject "Confirm your Mobile Retail OS account", body from
+  `supabase/templates/confirmation.html` (links to `/auth/confirm`, which creates the company).
 - **Authentication → Emails → Invite user:** use the body of `supabase/templates/invite.html`. App invites link to
   `/auth/confirm`; dashboard invites (no redirect URL) link to the Site URL root, which the app forwards to
   `/auth/confirm`.
 - **Authentication → SMTP:** configure a real sender (e.g. Resend) before inviting real staff; the built-in sender is
   limited to a few emails per hour.
 
-## Bootstrapping a company's first Owner (until `/signup` exists in Phase 6)
+## Onboarding a new company
 
-In the Supabase SQL editor of the target project:
+1. The owner signs up at `/signup` (company, their name, first branch, email, password) and confirms their email.
+2. They invite staff in **Settings → Staff** and adjust roles in **Settings → Roles**.
+3. They bring in existing stock in **Settings → Import stock** (download the template, fill one row per phone with its
+   IMEI or per counted product with a quantity, check, then import). The check lists every problem row; nothing is
+   imported until the whole file is clean. Then count the shelves and compare with **Business Central → Stock now**
+   before going live (blueprint §13).
 
-```sql
--- 1. Company, branches and default roles
-with org as (insert into public.organizations (name) values ('<Company name>') returning id)
-insert into public.branches (organization_id, code, name)
-select id, b.code, b.name from org, (values ('DXB-01', '<Branch name>')) as b(code, name);
+## Outage procedure (MVP is online-only)
 
-select app.create_default_roles(id) from public.organizations where name = '<Company name>';
-```
+If the app or Supabase is unreachable, keep selling on paper and enter everything afterwards. Nothing syncs on its own.
 
-2. Authentication → Users → **Invite user** with the owner's email.
-3. Link them to the company and make them Owner:
+**During the outage (each branch):**
+1. Check [status.supabase.com](https://status.supabase.com) and [vercel-status.com](https://www.vercel-status.com), and the
+   shop's internet. Tell the owner.
+2. Use the paper **manual sales log** (one line per sale): time, cashier, each item's SKU **and IMEI for phones**,
+   price, discount, payment method and reference (card slip, Tabby/Tamara order number). Give customers a handwritten
+   receipt with the same details.
+3. Sell phones only by scanning or reading the IMEI from the box, and only stock you can see on the shelf. **Don't
+   promise stock at another branch**, and don't dispatch or receive transfers (park deliveries unopened, note them).
+4. No returns or voids during the outage: note the request and ask the customer to come back.
 
-```sql
-update auth.users
-   set raw_app_meta_data = raw_app_meta_data
-       || jsonb_build_object('organization_id', (select id from public.organizations where name = '<Company name>'))
- where email = '<owner email>';
+**After service is back (manager, same day):**
+1. Enter each logged sale in the POS in time order, with the same payment references. Add the outage note to the
+   customer name field, e.g. `Outage 14:20`. If a phone shows as not in stock, stop and investigate before continuing
+   (it may have been sold twice).
+2. Process parked deliveries and transfers.
+3. Open **Business Central** for the day: the stock check must say every balance agrees with the stock movement
+   history, and **Daily cash** must match the cash in the drawer. Investigate differences with the paper log.
+4. File the paper log with the day's cash-up.
 
-update public.profiles p
-   set role_id = r.id
-  from public.roles r
- where p.email = '<owner email>' and r.organization_id = p.organization_id and r.is_owner_role;
-```
+Known limits: sales entered afterwards carry the entry time, not the paper time, so that day's hourly figures shift.
 
-From then on the owner manages branches' staff and roles in the app (**Settings → Staff / Roles**).

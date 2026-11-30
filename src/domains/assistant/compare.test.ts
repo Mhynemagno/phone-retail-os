@@ -28,6 +28,12 @@ describe("compareVariants", () => {
     expect(compareVariants([a, twin], "browsing", 300).verdict).toMatch(/Too close to call/);
   });
 
+  it("won't name a winner when the top phone has too little verified data", () => {
+    const thin = phone({ sku: "THIN", model: "Thin", ramGb: null, specs: { refresh_hz: 120 } });
+    const full = phone({ sku: "FULL", model: "Full", ramGb: 4, specs: { performance_tier: "entry", refresh_hz: 60 } });
+    expect(compareVariants([thin, full], "gaming").verdict).not.toMatch(/Thin is the better fit/);
+  });
+
   it("names the better phone for the usage when there is a clear winner", () => {
     const strong = phone({ sku: "S", model: "Strong", specs: { performance_tier: "upper_mid", refresh_hz: 120 }, ramGb: 8 });
     const weak = phone({ sku: "W", model: "Weak", specs: { performance_tier: "entry", refresh_hz: 60 }, ramGb: 3 });

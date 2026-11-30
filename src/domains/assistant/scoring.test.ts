@@ -37,6 +37,32 @@ describe("rankCandidates", () => {
     expect(r.tradeOffs).toEqual([]);
   });
 
+  it("scores a half-known camera only on what is known, and invents no missing feature", () => {
+    const [r] = rankCandidates([phone({ sku: "CAM", specs: { has_ois: false } })], "photography", 400);
+    expect(r.tradeOffs.join(" ")).not.toMatch(/4K/);
+    expect(r.tradeOffs.join(" ")).toMatch(/No optical stabilisation/);
+  });
+
+  it("doesn't count unknown NFC against a phone with verified 5G", () => {
+    const fiveG = phone({ sku: "5G", specs: { network_5g: true, performance_tier: "mid", battery_mah: 5000 } });
+    const both = phone({ sku: "BOTH", specs: { network_5g: true, nfc: true, performance_tier: "mid", battery_mah: 5000 } });
+    const scores = Object.fromEntries(rankCandidates([fiveG, both], "browsing", 400).map((r) => [r.sku, r.score]));
+    expect(scores["5G"]).toBe(scores.BOTH);
+  });
+
+  it("ranks phones with too little verified data after well-documented ones", () => {
+    const thin = phone({ sku: "THIN", ramGb: null, specs: { refresh_hz: 120 } });
+    const full = phone({ sku: "FULL", ramGb: 8, specs: { performance_tier: "flagship", refresh_hz: 120 } });
+    const ranked = rankCandidates([thin, full], "gaming", 3000);
+    expect(ranked.map((r) => r.sku)).toEqual(["FULL", "THIN"]);
+    expect(ranked[1].limitedData).toBe(true);
+  });
+
+  it("adds the camera caveat to camera strengths too", () => {
+    const [r] = rankCandidates([phone({ sku: "OIS", specs: { has_ois: true, video_max: "4K" } })], "photography", 3000);
+    expect(r.reasons.join(" ")).toMatch(/not independently verified/);
+  });
+
   it("breaks score ties by lower price", () => {
     const a = phone({ sku: "A", price: 299, specs: { performance_tier: "entry" } });
     const b = phone({ sku: "B", price: 289, specs: { performance_tier: "entry" } });

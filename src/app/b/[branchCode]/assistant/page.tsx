@@ -75,6 +75,12 @@ async function Assistant({ params, searchParams }: { params: Promise<{ branchCod
           )}
         </form>
       )}
+      {query && (
+        <p className="text-xs text-muted-foreground">
+          Ranked from verified specs only; anything &ldquo;Not verified&rdquo; is never counted against a phone. Camera quality isn&apos;t
+          judged by megapixels or independently verified, and battery capacity (mAh) isn&apos;t a measured battery life.
+        </p>
+      )}
     </>
   );
 }

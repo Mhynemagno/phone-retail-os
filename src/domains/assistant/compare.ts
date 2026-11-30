@@ -58,10 +58,13 @@ export function compareVariants(items: Candidate[], usage: Usage, budget?: numbe
     weaknesses: rows.filter((r) => r.best !== null && r.best !== i).map((r) => `${r.label}: ${r.values[i]}`),
   }));
 
-  const scored = items.map((c) => ({ c, ...scorePhone(c, usage, budget) })).sort((a, b) => b.score - a.score);
+  const scored = items
+    .map((c) => ({ c, ...scorePhone(c, usage, budget) }))
+    .sort((a, b) => Number(a.limitedData) - Number(b.limitedData) || b.score - a.score);
   const usageLabel = PROFILES[usage].label.toLowerCase();
-  const verdict =
-    scored.length < 2 || scored[0].score - scored[1].score < 5
+  const verdict = scored.some((s) => s.limitedData)
+    ? `Not enough verified specs to name a better fit for ${usageLabel}: compare the details below.`
+    : scored.length < 2 || scored[0].score - scored[1].score < 5
       ? `Too close to call for ${usageLabel}: choose on price, size or preference.`
       : `For ${usageLabel}, the ${name(scored[0].c)} is the better fit${
           scored[0].reasons.length ? `: ${scored[0].reasons.slice(0, 2).join("; ")}` : ""

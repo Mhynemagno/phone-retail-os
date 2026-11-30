@@ -28,8 +28,11 @@ export function ResultCard({ phone, rank }: { phone: Ranked; rank?: number }) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">Match {phone.score}/100</Badge>
-        {phone.limitedData && <Badge variant="outline">Limited spec data</Badge>}
+        {phone.limitedData ? (
+          <Badge variant="outline">Limited spec data: no match score</Badge>
+        ) : (
+          <Badge variant="secondary">Match {phone.score}/100</Badge>
+        )}
       </div>
 
       {phone.reasons.length > 0 && (

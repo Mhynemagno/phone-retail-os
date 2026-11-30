@@ -77,12 +77,11 @@ export const RULES: Record<Criterion, Rule> = {
   },
   camera: {
     label: "Camera features",
-    value: (c) =>
-      c.specs.has_ois === undefined && c.specs.video_max === undefined
-        ? undefined
-        : (c.specs.has_ois ? 0.5 : 0) + (c.specs.video_max === "4K" ? 0.5 : 0),
-    strength: (c) => [c.specs.has_ois && "Optical image stabilisation", c.specs.video_max === "4K" && "4K video"].filter(Boolean).join(" and "),
-    weakness: () => "No optical stabilisation or 4K video (camera quality not independently verified)",
+    value: (c) => partial([[c.specs.has_ois, 0.5], [c.specs.video_max === undefined ? undefined : c.specs.video_max === "4K", 0.5]]),
+    strength: (c) =>
+      `${[c.specs.has_ois && "Optical image stabilisation", c.specs.video_max === "4K" && "4K video"].filter(Boolean).join(" and ")} (${CAMERA_CAVEAT})`,
+    weakness: (c) =>
+      `${[c.specs.has_ois === false && "No optical stabilisation", c.specs.video_max === "1080p" && "no 4K video"].filter(Boolean).join(", ")} (${CAMERA_CAVEAT})`,
   },
   storage: {
     label: "Storage",
@@ -92,12 +91,9 @@ export const RULES: Record<Criterion, Rule> = {
   },
   connectivity: {
     label: "5G / NFC",
-    value: (c) =>
-      c.specs.network_5g === undefined && c.specs.nfc === undefined
-        ? undefined
-        : (c.specs.network_5g ? 0.6 : 0) + (c.specs.nfc ? 0.4 : 0),
+    value: (c) => partial([[c.specs.network_5g, 0.6], [c.specs.nfc, 0.4]]),
     strength: (c) => [c.specs.network_5g && "5G", c.specs.nfc && "NFC for tap-to-pay"].filter(Boolean).join(" and "),
-    weakness: (c) => (c.specs.network_5g === false ? "No 5G" : "No NFC for tap-to-pay"),
+    weakness: (c) => [c.specs.network_5g === false && "No 5G", c.specs.nfc === false && "no NFC for tap-to-pay"].filter(Boolean).join(", "),
   },
   software: {
     label: "Software updates",
@@ -112,6 +108,15 @@ export const RULES: Record<Criterion, Rule> = {
     weakness: () => "Uses most of the budget",
   },
 };
+
+const CAMERA_CAVEAT = "camera quality not independently verified";
+
+/** Score a criterion made of several yes/no parts from the known parts only (unknown parts never count as "no"). */
+function partial(parts: Array<[boolean | undefined, number]>): number | undefined {
+  const known = parts.filter(([v]) => v !== undefined);
+  if (known.length === 0) return undefined;
+  return known.reduce((n, [v, w]) => n + (v ? w : 0), 0) / known.reduce((n, [, w]) => n + w, 0);
+}
 
 const STRONG = 0.6;
 const WEAK = 0.35;
@@ -154,5 +159,7 @@ export function scorePhone(c: Candidate, usage: Usage, budget?: number) {
 export function rankCandidates(candidates: Candidate[], usage: Usage, budget?: number): Ranked[] {
   return candidates
     .map((c) => ({ ...c, ...scorePhone(c, usage, budget) }))
-    .sort((a, b) => b.score - a.score || a.price - b.price || a.sku.localeCompare(b.sku));
+    // Phones with too little verified data rank after documented ones: re-normalising keeps unknowns from
+    // counting against a phone, but must not let one known spec outrank a fully documented phone.
+    .sort((a, b) => Number(a.limitedData) - Number(b.limitedData) || b.score - a.score || a.price - b.price || a.sku.localeCompare(b.sku));
 }

@@ -28,6 +28,8 @@ describe("parseFilters", () => {
     [{ from: "2025-01-01", to: "2026-11-30" }, "Choose a range of at most 366 days."],
     [{ from: "2026-02-30", to: "2026-03-01" }, "Enter dates as YYYY-MM-DD."],
     [{ from: "yesterday" }, "Enter dates as YYYY-MM-DD."],
+    [{ from: "2026-13-01" }, "Enter dates as YYYY-MM-DD."],
+    [{ to: "2026-00-10" }, "Enter dates as YYYY-MM-DD."],
     [{ branch: "not-a-uuid" }, "Unknown branch."],
   ])("rejects %j", (sp, error) => {
     const r = parseFilters(sp, "2026-11-30");
@@ -60,8 +62,8 @@ describe("summarize", () => {
     expect(s.netSales).toBe(150);
     expect([s.cogs, s.grossProfit, s.margin, s.fees, s.contribution]).toEqual([null, null, null, null, null]);
   });
-  it("has no margin without sales", () => {
-    expect(summarize([]).margin).toBeNull();
+  it("an empty period is zero, not hidden", () => {
+    expect(summarize([])).toMatchObject({ netSales: 0, cogs: 0, grossProfit: 0, fees: 0, contribution: 0, margin: null });
   });
 });
 
@@ -77,14 +79,16 @@ describe("classifyStock", () => {
         row({ sku: "LOW", available: 2, on_hand: 2 }),
         row({ sku: "OUT", available: 0, on_hand: 0, stock_value: 0, aging_since: null }),
         row({ sku: "SLOW", last_sold_at: "2026-09-01T10:00:00Z", aging_since: "2026-08-01T10:00:00Z" }),
-        row({ sku: "NEVER", last_sold_at: null, on_hand: 3, available: 3, aging_since: "2026-10-15T10:00:00Z" }),
+        row({ sku: "NEVER", last_sold_at: null, on_hand: 3, available: 3, aging_since: "2026-08-15T10:00:00Z" }),
+        row({ sku: "NEW", last_sold_at: null, aging_since: "2026-11-25T10:00:00Z" }), // just arrived: not slow yet
+        row({ sku: "EDGE", on_hand: 1, available: 3, last_sold_at: "2026-11-01T10:00:00Z", aging_since: "2026-10-30T21:00:00Z" }), // Oct 31 in Dubai (30 days), Oct 30 in UTC (31)
       ],
       "2026-11-30",
     );
     expect(c.low.map((r) => r.sku)).toEqual(["LOW", "OUT"]);
     expect(c.slow.map((r) => r.sku)).toEqual(["SLOW", "NEVER"]);
-    expect(c.aging).toEqual({ "0–30": 2, "31–60": 3, "61–90": 0, "90+": 5, unknown: 0 });
-    expect(c.value).toBe(300);
+    expect(c.aging).toEqual({ "0–30": 8, "31–60": 0, "61–90": 0, "90+": 8, unknown: 0 });
+    expect(c.value).toBe(500);
   });
   it("hides stock value when a row is hidden", () => {
     expect(classifyStock([row({ stock_value: null })], "2026-11-30").value).toBeNull();

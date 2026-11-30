@@ -22,7 +22,10 @@ export const dubaiToday = (now = new Date()) => dubaiDate.format(now);
 
 const DAY_MS = 86_400_000;
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
-const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+const isDate = (s: string) => {
+  const d = new Date(`${s}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
+};
 const uuid = z.uuid();
 
 type Params = Record<string, string | string[] | undefined>;
@@ -63,9 +66,9 @@ export function summarize(rows: DailyRow[]) {
   const netSales = aed(fils(sum((r) => r.net_sales)) - fils(sum((r) => r.returns_net)));
   const cogsGross = total(rows, (r) => r.cogs);
   const cogsReturned = total(rows, (r) => r.returns_cogs);
-  const cogs = cogsGross === null || cogsReturned === null || rows.length === 0 ? null : aed(fils(cogsGross) - fils(cogsReturned));
+  const cogs = cogsGross === null || cogsReturned === null ? null : aed(fils(cogsGross) - fils(cogsReturned));
   const grossProfit = cogs === null ? null : aed(fils(netSales) - fils(cogs));
-  const fees = rows.length === 0 ? null : total(rows, (r) => r.payment_fees);
+  const fees = total(rows, (r) => r.payment_fees);
   return {
     salesCount: rows.reduce((n, r) => n + r.sales_count, 0),
     units: rows.reduce((n, r) => n + r.units - r.returned_units, 0),
@@ -95,7 +98,7 @@ export const AGE_BUCKETS = ["0–30", "31–60", "61–90", "90+"] as const;
 
 /** Low stock, slow movers, units by age, and total value at cost (null when any row is hidden). */
 export function classifyStock(rows: StockRow[], today: string) {
-  const age = (iso: string) => days(iso.slice(0, 10), today);
+  const age = (iso: string) => days(dubaiToday(new Date(iso)), today);
   const aging: Record<(typeof AGE_BUCKETS)[number] | "unknown", number> = { "0–30": 0, "31–60": 0, "61–90": 0, "90+": 0, unknown: 0 };
   let value: number | null = 0;
   for (const r of rows) {
@@ -108,7 +111,11 @@ export function classifyStock(rows: StockRow[], today: string) {
   }
   return {
     low: rows.filter((r) => r.available <= LOW_STOCK_AT),
-    slow: rows.filter((r) => r.on_hand > 0 && (!r.last_sold_at || age(r.last_sold_at) > SLOW_AFTER_DAYS)),
+    // Slow: nothing sold, and nothing arrived, in the window (fresh stock isn't slow yet).
+    slow: rows.filter((r) => {
+      const latest = [r.last_sold_at, r.aging_since].filter((x): x is string => !!x).sort().at(-1);
+      return r.on_hand > 0 && (!latest || age(latest) > SLOW_AFTER_DAYS);
+    }),
     aging,
     value: value === null ? null : aed(value),
   };

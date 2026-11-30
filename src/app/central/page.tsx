@@ -55,6 +55,7 @@ async function Central({ searchParams }: { searchParams: Promise<SearchParams> }
   if ("error" in data) return <>{form}<p role="alert" className="text-sm text-destructive">{data.error}</p></>;
 
   const period = `${f.from}_to_${f.to}`;
+  const canFinancial = ctx.permissions.includes("reports.financial"); // takings and cash are financial reports
   const total = summarize(data.daily);
   const stock = classifyStock(data.stock, today);
   const brands = new Map<string, { units: number; net: number }>();
@@ -94,21 +95,25 @@ async function Central({ searchParams }: { searchParams: Promise<SearchParams> }
         rows={summarizeBy(data.daily, (r) => r.business_date).map(([d, s]) =>
           [d, s.salesCount, s.units, s.netSales, s.vat, s.discounts, s.returnsGross, s.grossProfit])}
       />
-      <ReportTable
-        title="Daily cash"
-        period={period}
-        empty="No cash payments in this period."
-        cols={[{ label: "Date" }, { label: "Branch" }, { label: "Cash received", kind: "aed" }, { label: "Cash refunded", kind: "aed" }, { label: "Cash due in drawer", kind: "aed" }]}
-        rows={data.payments.filter((p) => p.method_code === "CASH").map((p) =>
-          [p.business_date, bn(p.branch_id), p.received, p.refunded, Math.round((p.received - p.refunded) * 100) / 100])}
-      />
-      <ReportTable
-        title="Payments by method"
-        period={period}
-        empty="No payments in this period."
-        cols={[{ label: "Date" }, { label: "Branch" }, { label: "Method" }, { label: "Received", kind: "aed" }, { label: "Refunded", kind: "aed" }, { label: "Fees", kind: "aed" }]}
-        rows={data.payments.map((p) => [p.business_date, bn(p.branch_id), p.method_name, p.received, p.refunded, p.fees])}
-      />
+      {canFinancial && (
+        <>
+        <ReportTable
+          title="Daily cash"
+          period={period}
+          empty="No cash payments in this period."
+          cols={[{ label: "Date" }, { label: "Branch" }, { label: "Cash received", kind: "aed" }, { label: "Cash refunded", kind: "aed" }, { label: "Cash due in drawer", kind: "aed" }]}
+          rows={data.payments.filter((p) => p.method_code === "CASH").map((p) =>
+            [p.business_date, bn(p.branch_id), p.received, p.refunded, Math.round((p.received - p.refunded) * 100) / 100])}
+        />
+        <ReportTable
+          title="Payments by method"
+          period={period}
+          empty="No payments in this period."
+          cols={[{ label: "Date" }, { label: "Branch" }, { label: "Method" }, { label: "Received", kind: "aed" }, { label: "Refunded", kind: "aed" }, { label: "Fees", kind: "aed" }]}
+          rows={data.payments.map((p) => [p.business_date, bn(p.branch_id), p.method_name, p.received, p.refunded, p.fees])}
+        />
+        </>
+      )}
       <ReportTable
         title="Best sellers"
         period={period}

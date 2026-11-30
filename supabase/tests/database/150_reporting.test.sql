@@ -39,14 +39,24 @@ select public.process_return(pg_temp.id('s1'),
   pg_temp.pay('CASH', 299), 'Changed mind', 'rep-ret-0001');
 select tests.authenticate_as(tests.user_id('areaA@test.local'));
 insert into t values ('s4', public.complete_sale(tests.branch('A2'), pg_temp.qty(1), pg_temp.pay('CASH', 299), null, 'rep-sale-0004'));
+select tests.authenticate_as(tests.user_id('salesA1@test.local'));
+insert into t values ('s5', public.complete_sale(tests.branch('A1'), pg_temp.qty(3), pg_temp.pay('CASH', 897), null, 'rep-sale-0005'));
+select tests.authenticate_as(tests.user_id('mgrA1@test.local'));
+select public.process_return(pg_temp.id('s5'),
+  jsonb_build_array(jsonb_build_object('sale_item_id', (select id from public.sale_items where sale_id = pg_temp.id('s5')), 'quantity', 1)),
+  pg_temp.pay('CASH', 299), 'Return ' || n, 'rep-ret-10' || n) from generate_series(1, 3) n;
 select tests.clear_authentication();
+update public.sales set created_at = '2026-10-05 08:00Z' where id = pg_temp.id('s5');
+update public.payments set created_at = '2026-10-05 08:00Z' where sale_id = pg_temp.id('s5') and return_id is null;
+update public.sale_returns set created_at = '2026-10-06 08:00Z' where sale_id = pg_temp.id('s5');
+update public.payments set created_at = '2026-10-06 08:00Z' where sale_id = pg_temp.id('s5') and return_id is not null;
 
 -- Put them on known business dates (Asia/Dubai = UTC+4). s2 at 21:30 UTC is the next Dubai day.
 update public.sales set created_at = '2026-11-10 08:00Z' where id in (pg_temp.id('s1'), pg_temp.id('s3'), pg_temp.id('s4'));
 update public.sales set created_at = '2026-11-10 21:30Z' where id = pg_temp.id('s2');
 update public.payments p set created_at = s.created_at from public.sales s where s.id = p.sale_id and p.return_id is null;
-update public.sale_returns set created_at = '2026-11-12 06:00Z';
-update public.payments set created_at = '2026-11-12 06:00Z' where return_id is not null;
+update public.sale_returns set created_at = '2026-11-12 06:00Z' where sale_id = pg_temp.id('s1');
+update public.payments set created_at = '2026-11-12 06:00Z' where return_id is not null and sale_id = pg_temp.id('s1');
 
 create function pg_temp.row(p_branch text, p_date date) returns public.report_sales_daily_row language sql as $$
   select r from public.report_sales_daily(null, '2026-11-01', '2026-11-30') r where r.branch_id = tests.branch(p_branch) and r.business_date = p_date $$;
@@ -69,8 +79,14 @@ select is((pg_temp.row('A1', '2026-11-12')).returns_cogs, 210.00::numeric, 'retu
 select is((pg_temp.row('A2', '2026-11-10')).net_sales, 284.76::numeric, 'A2 sale by its selling branch');
 select is((select count(*)::int from public.report_sales_daily(null, '2026-11-01', '2026-11-30')), 4, 'one row per branch-day with activity');
 select is((select sum(net_sales) from public.report_sales_daily(null, '2026-11-01', '2026-11-30')),
-          (select sum(i.net_amount) from public.sale_items i join public.sales s on s.id = i.sale_id where s.status = 'COMPLETED'),
+          (select sum(i.net_amount) from public.sale_items i join public.sales s on s.id = i.sale_id
+            where s.status = 'COMPLETED' and s.created_at >= '2026-10-31 20:00Z'),
           'daily net sales add up to the completed sale lines (no join double counting)');
+
+select is((select sum(net_sales) - sum(returns_net) from public.report_sales_daily(null, '2026-10-01', '2026-10-31')), 0.00::numeric,
+  'a line returned over three visits nets to exactly zero (stored return split, not re-rounded)');
+select is((select sum(vat) - sum(returns_vat) from public.report_sales_daily(null, '2026-10-01', '2026-10-31')), 0.00::numeric, 'and so does its VAT');
+select is((select net_sales from public.report_products(null, '2026-10-01', '2026-10-31') where sku = 'QTY'), 0.00::numeric, 'product net after full return is 0');
 
 -- Payments, products, staff, stock --------------------------------------------------------------------------
 select is((select sum(received - refunded) from public.report_payments(array[tests.branch('A1')], '2026-11-01', '2026-11-30') where method_code = 'CASH'),
@@ -81,7 +97,7 @@ select is((select units from public.report_products(null, '2026-11-01', '2026-11
 select is((select sales_count from public.report_staff(null, '2026-11-01', '2026-11-30') where cashier_id = tests.user_id('salesA1@test.local')), 1,
   'staff: sales rung up, voided excluded');
 select is((select on_hand from public.report_stock(array[tests.branch('A1')]) where sku = 'QTY'), 9, 'A1 QTY on hand 10 − 2 + 1 returned');
-select is((select quarantined from public.report_stock(array[tests.branch('A1')]) where sku = 'QTY'), 1, 'returned box is in quarantine');
+select is((select quarantined from public.report_stock(array[tests.branch('A1')]) where sku = 'QTY'), 4, 'returned boxes wait in quarantine (1 in November, 3 in October)');
 select is((select stock_value from public.report_stock(array[tests.branch('A1')]) where sku = 'QTY'), 1890.00::numeric, '9 × 210');
 select is((select stock_value from public.report_stock(array[tests.branch('A1')]) where sku = 'SER'), 500.00::numeric, 'the unsold phone at its cost');
 select isnt((select aging_since from public.report_stock(array[tests.branch('A1')]) where sku = 'QTY'), null, 'aging date known');
@@ -103,7 +119,7 @@ select tests.authenticate_as(tests.user_id('unassignedA@test.local'));
 select is((select count(*)::int from public.report_sales_daily(null, '2026-11-01', '2026-11-30') where net_sales is not null), 3, 'reporter sees sales');
 select is((select count(*)::int from public.report_sales_daily(null, '2026-11-01', '2026-11-30')
            where cogs is not null or returns_cogs is not null or payment_fees is not null), 0, 'reporter gets no COGS or fees');
-select is((select count(*)::int from public.report_payments(null, '2026-11-01', '2026-11-30') where fees is not null), 0, 'reporter gets no fees');
+select is((select count(*)::int from public.report_payments(null, '2026-11-01', '2026-11-30')), 0, 'payments and cash need financial reports');
 select is((select count(*)::int from public.report_stock(null) where stock_value is not null), 0, 'reporter gets no stock value');
 
 select tests.authenticate_as(tests.user_id('salesA1@test.local'));

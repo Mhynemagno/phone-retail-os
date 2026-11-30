@@ -3,6 +3,18 @@
 -- Per branch: reports.view to see a report; reports.financial for fees; reports.financial + costs.view for COGS and stock value.
 -- Columns the caller may not see are null, never 0.
 
+-- Returns use the split process_return stores on each return line (0014). Fill it in for returns made before 0014.
+update public.sale_return_items ri
+   set gross_amount = round(i.gross_amount * ri.quantity / i.quantity, 2),
+       net_amount = round(i.net_amount * ri.quantity / i.quantity, 2),
+       vat_amount = round(i.gross_amount * ri.quantity / i.quantity, 2) - round(i.net_amount * ri.quantity / i.quantity, 2)
+  from public.sale_items i
+ where i.id = ri.sale_item_id and ri.gross_amount = 0 and i.gross_amount > 0;
+
+-- Say what each reports permission shows, as the reports now implement it.
+update public.permissions set description = 'Sales, units, staff sales, stock, low stock and transfer dashboards' where key = 'reports.view';
+update public.permissions set description = 'Profit, margin, payment takings and fees, and daily cash' where key = 'reports.financial';
+
 -- The branches the caller may report on, after checking the date range. Null/empty = all branches with reports.view.
 create function app.report_branches(p_branch_ids uuid[], p_from date, p_to date)
 returns uuid[] language plpgsql stable security definer set search_path = ''
@@ -73,8 +85,8 @@ as $$
   r as (
     select (rt.created_at at time zone 'Asia/Dubai')::date as d, rt.branch_id,
            count(distinct rt.id)::int as returns_count, sum(ri.quantity)::int as returned_units,
-           sum(round(i.gross_amount * ri.quantity / i.quantity, 2)) as returns_gross,
-           sum(round(i.net_amount * ri.quantity / i.quantity, 2)) as returns_net,
+           sum(ri.gross_amount) as returns_gross,
+           sum(ri.net_amount) as returns_net,
            round(sum(c.unit_cost * ri.quantity), 2) as returns_cogs
     from public.sale_returns rt
     join sc on sc.branch_id = rt.branch_id
@@ -102,7 +114,8 @@ as $$
   order by 1, 2
 $$;
 
--- Every recorded payment (sales, refunds, void refunds) on its own business date.
+-- Every recorded payment (sales, refunds, void refunds) on its own business date. Takings and cash are
+-- financial reports: only branches where the caller has reports.financial.
 create function public.report_payments(p_branch_ids uuid[], p_from date, p_to date)
 returns table (business_date date, branch_id uuid, method_code text, method_name text, received numeric, refunded numeric, fees numeric)
 language sql stable security definer set search_path = ''
@@ -112,14 +125,14 @@ as $$
   select (p.created_at at time zone 'Asia/Dubai')::date, sa.branch_id, m.code, m.name,
          coalesce(sum(p.amount) filter (where p.kind = 'SALE'), 0),
          coalesce(sum(p.amount) filter (where p.kind = 'REFUND'), 0),
-         case when sc.financial then coalesce(sum(p.fee_amount), 0) end
+         coalesce(sum(p.fee_amount), 0)
   from public.payments p
   join public.sales sa on sa.id = p.sale_id
   join sc on sc.branch_id = sa.branch_id
   cross join win
   join public.payment_methods m on m.id = p.method_id
-  where p.created_at >= win.lo and p.created_at < win.hi
-  group by 1, 2, 3, 4, sc.financial
+  where sc.financial and p.created_at >= win.lo and p.created_at < win.hi
+  group by 1, 2, 3, 4
   order by 1, 2, 3
 $$;
 
@@ -136,7 +149,7 @@ as $$
     join public.sale_items i on i.sale_id = sa.id
     where sa.status = 'COMPLETED' and sa.created_at >= win.lo and sa.created_at < win.hi
     union all
-    select i.variant_id, -ri.quantity, -round(i.net_amount * ri.quantity / i.quantity, 2)
+    select i.variant_id, -ri.quantity, -ri.net_amount
     from public.sale_returns rt join sc on sc.branch_id = rt.branch_id cross join win
     join public.sale_return_items ri on ri.return_id = rt.id
     join public.sale_items i on i.id = ri.sale_item_id

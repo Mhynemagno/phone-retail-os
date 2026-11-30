@@ -28,10 +28,7 @@ Every table can be exported to CSV. The branch home page shows today's figures f
 - **Revenue:**
   - Sales count by **selling branch**, on the sale's business date. Only `COMPLETED` sales count; voided sales are left out entirely (voids are same-day).
   - **Returns** are booked on the return's business date at the selling branch.
-  - Return amounts are pro-rata to the sale line, matching `process_return`:
-    - gross = `round(line.gross × q / line.qty, 2)`;
-    - net = `round(line.net × q / line.qty, 2)`;
-    - VAT = gross − net.
+  - Return amounts are the split `process_return` stores on each return line (since 0014). A line returned over several visits therefore nets to exactly zero.
   - Sales (incl. VAT) = Σ `gross_amount`. Net sales = Σ `net_amount` − returns net. VAT collected = Σ `vat_amount` − returns VAT.
   - Discounts = Σ `discount_amount`. Units = Σ `quantity` − returned units.
 - **Profit:**
@@ -39,7 +36,7 @@ Every table can be exported to CSV. The branch home page shows today's figures f
   - Gross profit = net sales − COGS. Margin = gross profit / net sales (null when net sales is 0).
   - Lines with no cost snapshot are counted in `lines_without_cost`, so a profit that leaves them out is visibly flagged.
 - **Payment fees:** Σ `fee_amount` of `SALE` payments on completed sales. Contribution = gross profit − fees.
-- **Payments report:** every recorded payment on its business date, grouped by branch and method. It shows received (`SALE`) and refunded (`REFUND`, including void refunds). Cash due in the drawer = cash received − cash refunded.
+- **Payments report** (needs `reports.financial`, matching the permission's description "daily cash"): every recorded payment on its business date, grouped by branch and method. It shows received (`SALE`) and refunded (`REFUND`, including void refunds). Cash due in the drawer = cash received − cash refunded.
 - **Permissions, per branch:**
   - `reports.view` for any report.
   - `reports.financial` for fees.
@@ -49,7 +46,7 @@ Every table can be exported to CSV. The branch home page shows today's figures f
 - **Stock:**
   - Value at cost = quantity `on_hand × avg_unit_cost` plus, for serialized items, Σ `device_unit_costs.acquisition_cost` of devices at the branch in `IN_STOCK`, `QUARANTINE` or `RESERVED`.
   - Low stock = available ≤ 2 (a fixed threshold until reorder levels exist).
-  - Slow mover = on hand > 0 and no sale in the last 60 days (or never sold).
+  - Slow mover = on hand > 0 and neither a sale nor an arrival in the last 60 days (stock that just arrived isn't slow yet).
   - Aging uses the days since the oldest in-stock device arrived (serialized), or since the last `RECEIPT`/`OPENING`/`TRANSFER_IN` (quantity). Buckets: 0–30, 31–60, 61–90, 90+.
 - **CSV export:**
   - RFC 4180 quoting.

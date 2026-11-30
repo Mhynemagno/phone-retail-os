@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { publicEnv } from "@/lib/env";
 
-const PUBLIC_PATHS = ["/login", "/auth/confirm"];
+const PUBLIC_PATHS = ["/login", "/signup", "/auth/confirm"];
 
 // Refreshes the Supabase session cookie on every request and sends signed-out visitors to /login.
 // This is an optimistic check only; pages and the database enforce access themselves.

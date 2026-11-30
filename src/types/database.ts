@@ -1038,6 +1038,9 @@ isOneToOne: false
 "receive_transfer":
 { Args: { "p_devices": (string)[],"p_id": string,"p_idempotency_key": string,"p_items": Json }; Returns: string
                            },
+"register_company":
+{ Args: { "p_branch_code": string,"p_branch_name": string,"p_company": string,"p_full_name": string,"p_user_id": string }; Returns: string
+                           },
 "release_quarantine":
 { Args: { "p_branch_id": string,"p_device_unit_id": string,"p_idempotency_key": string,"p_quantity": number,"p_reason": string,"p_restock": boolean,"p_variant_id": string }; Returns: string
                            },

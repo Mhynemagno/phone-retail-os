@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,8 +21,14 @@ export default function LoginPage() {
           <CardTitle>Sign in</CardTitle>
           <CardDescription>Mobile Retail OS</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
           <LoginForm />
+          <p className="text-sm text-muted-foreground">
+            New retailer?{" "}
+            <Link href="/signup" className="underline underline-offset-4">
+              Create a company account
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </main>

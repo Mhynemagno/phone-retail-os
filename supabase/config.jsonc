@@ -203,7 +203,8 @@
     // Requires enable_refresh_token_rotation = true.
     "refresh_token_reuse_interval": 10,
     // Allow/disallow new user signups to your project. Existing users can still sign in.
-    "enable_signup": false,
+    // Company owners sign up themselves (/signup); their company is created after they confirm their email.
+    "enable_signup": true,
     // Allow/disallow anonymous sign-ins to your project.
     "enable_anonymous_sign_ins": false,
     // Allow/disallow testing manual linking of accounts
@@ -288,6 +289,10 @@
         "invite": {
           "subject": "You've been invited to Mobile Retail OS",
           "content_path": "./supabase/templates/invite.html"
+        },
+        "confirmation": {
+          "subject": "Confirm your Mobile Retail OS account",
+          "content_path": "./supabase/templates/confirmation.html"
         }
       },
 

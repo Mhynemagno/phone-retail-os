@@ -9,7 +9,8 @@ async function SettingsFrame({ children }: { children: ReactNode }) {
   if (!ctx) redirect("/login");
   const canStaff = ctx.permissions.includes("staff.manage");
   const canRoles = ctx.permissions.includes("roles.manage");
-  if (!canStaff && !canRoles) notFound();
+  const canImport = ctx.permissions.includes("inventory.adjust");
+  if (!canStaff && !canRoles && !canImport) notFound();
 
   return (
     <>
@@ -34,6 +35,11 @@ async function SettingsFrame({ children }: { children: ReactNode }) {
         {canRoles && (
           <Link href="/settings/roles" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
             Roles
+          </Link>
+        )}
+        {canImport && (
+          <Link href="/settings/import" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
+            Import stock
           </Link>
         )}
       </nav>

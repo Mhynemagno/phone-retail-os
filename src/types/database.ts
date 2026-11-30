@@ -245,6 +245,26 @@ isOneToOne: false
       referencedColumns: ["organization_id","id"]
     }
                   ]
+                },"import_batches": {
+                  Row: {
+                    "created_at": string,"created_by": string,"file_name": string,"id": string,"idempotency_key": string,"organization_id": string,"payload_hash": string,"report": NonNullable<Json>,"row_count": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"file_name": string,"id"?: string,"idempotency_key": string,"organization_id": string,"payload_hash": string,"report": NonNullable<Json>,"row_count": number
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"file_name"?: string,"id"?: string,"idempotency_key"?: string,"organization_id"?: string,"payload_hash"?: string,"report"?: NonNullable<Json>,"row_count"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "import_batches_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"inventory_costs": {
                   Row: {
                     "avg_unit_cost": number,"branch_inventory_id": string,"organization_id": string,"updated_at": string
@@ -1015,6 +1035,9 @@ isOneToOne: false
                            },
 "dispatch_transfer":
 { Args: { "p_devices": (string)[],"p_id": string,"p_idempotency_key": string }; Returns: string
+                           },
+"import_opening_stock":
+{ Args: { "p_commit": boolean,"p_file_name": string,"p_idempotency_key": string,"p_rows": Json }; Returns: Json
                            },
 "lookup_identifier":
 { Args: { "p_value": string }; Returns: Json

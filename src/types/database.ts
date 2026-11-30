@@ -641,6 +641,11 @@ isOneToOne: false
 "assign_staff":
 { Args: { "p_branch_ids": (string)[],"p_is_active": boolean,"p_role_id": string,"p_user_id": string }; Returns: undefined
                            },
+"assistant_candidates":
+{ Args: { "p_branch_id": string,"p_brand_ids": (string)[],"p_max_price": number,"p_min_ram_gb": number,"p_min_storage_gb": number,"p_require_5g": boolean,"p_require_nfc": boolean }; Returns: {
+              "available": number,"brand": string,"color": string,"model": string,"price": number,"ram_gb": number,"sku": string,"spec_source": string,"spec_verified_at": string,"specs": Json,"storage_gb": number,"variant_id": string
+            }[]
+                           },
 "cancel_receipt":
 { Args: { "p_receipt_id": string }; Returns: undefined
                            },

@@ -22,7 +22,9 @@ export type RpcErrorCode =
   | "transfer_invalid_state"
   | "transfer_device_mismatch"
   | "plan_limit"
-  | "branch_code_taken";
+  | "branch_code_taken"
+  | "last_payment_method"
+  | "product_archived";
 
 const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   forbidden: "You don't have permission to do that.",
@@ -48,6 +50,8 @@ const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   transfer_device_mismatch: "Scan exactly the phones on this transfer, from the sending branch's stock.",
   plan_limit: "Your plan's limit is reached. Ask us to upgrade your plan to add more (see Plan & billing).",
   branch_code_taken: "Another branch already uses that code.",
+  last_payment_method: "Keep at least one payment method active.",
+  product_archived: "This product is archived. Reactivate it in the catalog first.",
   unknown: "Something went wrong. Please try again.",
 };
 

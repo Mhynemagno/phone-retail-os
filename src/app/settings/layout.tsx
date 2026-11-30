@@ -13,7 +13,8 @@ async function SettingsFrame({ children }: { children: ReactNode }) {
   const canImport = ctx.permissions.includes("inventory.adjust");
   const canBranches = ctx.permissions.includes("branches.manage");
   const isOwner = !!ctx.subscription?.isOwner;
-  if (!canStaff && !canRoles && !canImport && !canBranches) notFound();
+  const canCompany = ctx.permissions.includes("settings.manage");
+  if (!canStaff && !canRoles && !canImport && !canBranches && !canCompany) notFound();
 
   return (
     <>
@@ -38,6 +39,11 @@ async function SettingsFrame({ children }: { children: ReactNode }) {
         {canRoles && (
           <Link href="/settings/roles" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
             Roles
+          </Link>
+        )}
+        {canCompany && (
+          <Link href="/settings/company" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
+            Company
           </Link>
         )}
         {canBranches && (

@@ -1,0 +1,32 @@
+name: Deploy database
+
+# Applies new migrations: `dev` branch -> dev Supabase project, `main` -> production (needs approval).
+# Seeds are never applied to remote projects.
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - "supabase/migrations/**"
+      - ".github/workflows/db-deploy.yml"
+  workflow_dispatch:
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name == 'main' && 'production' || 'dev' }}
+    concurrency:
+      group: db-deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+      - name: Show pending migrations
+        run: supabase db push --remote="$SUPABASE_DB_URL" --dry-run
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      - name: Apply migrations
+        run: supabase db push --remote="$SUPABASE_DB_URL"
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}

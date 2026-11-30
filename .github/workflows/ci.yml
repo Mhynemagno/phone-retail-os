@@ -34,3 +34,5 @@ jobs:
       - run: supabase start
       - run: supabase test db
       - run: npm run test:int
+      - name: Generated types are up to date
+        run: npm run db:types && git diff --exit-code src/types/database.ts

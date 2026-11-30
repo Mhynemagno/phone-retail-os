@@ -60,6 +60,7 @@ begin
   insert into public.branches (organization_id, code, name) values
     (demo, 'DXB-01', 'Deira'), (demo, 'DXB-02', 'Al Barsha'), (demo, 'SHJ-01', 'Sharjah');
   perform app.create_default_roles(demo);
+  perform app.create_default_payment_methods(demo);
 
   perform pg_temp.demo_assign(pg_temp.demo_user('owner@demo.test', 'Omar Owner', demo), 'Owner', '{}');
   perform pg_temp.demo_assign(pg_temp.demo_user('area.dubai@demo.test', 'Aisha Area', demo), 'Area Manager', '{DXB-01,DXB-02}');
@@ -190,6 +191,7 @@ begin
   insert into public.organizations (id, name) values (second, 'Second Phones Trading');
   insert into public.branches (organization_id, code, name) values (second, 'DXB-01', 'Karama');
   perform app.create_default_roles(second);
+  perform app.create_default_payment_methods(second);
   perform pg_temp.demo_assign(pg_temp.demo_user('owner@second.test', 'Faisal Owner', second), 'Owner', '{}');
   perform pg_temp.demo_assign(pg_temp.demo_user('sales@second.test', 'Huda Sales', second), 'Salesperson', '{DXB-01}');
 end;

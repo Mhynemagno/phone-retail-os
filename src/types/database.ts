@@ -45,14 +45,14 @@ isOneToOne: false
                   ]
                 },"branch_inventory": {
                   Row: {
-                    "branch_id": string,"id": string,"in_transit_out": number,"on_hand": number,"organization_id": string,"reserved": number,"updated_at": string,"variant_id": string
+                    "branch_id": string,"id": string,"in_transit_out": number,"on_hand": number,"organization_id": string,"quarantined": number,"reserved": number,"updated_at": string,"variant_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "branch_id": string,"id"?: string,"in_transit_out"?: number,"on_hand"?: number,"organization_id": string,"reserved"?: number,"updated_at"?: string,"variant_id": string
+                    "branch_id": string,"id"?: string,"in_transit_out"?: number,"on_hand"?: number,"organization_id": string,"quarantined"?: number,"reserved"?: number,"updated_at"?: string,"variant_id": string
                   }
                   Update: {
-                    "branch_id"?: string,"id"?: string,"in_transit_out"?: number,"on_hand"?: number,"organization_id"?: string,"reserved"?: number,"updated_at"?: string,"variant_id"?: string
+                    "branch_id"?: string,"id"?: string,"in_transit_out"?: number,"on_hand"?: number,"organization_id"?: string,"quarantined"?: number,"reserved"?: number,"updated_at"?: string,"variant_id"?: string
                   }
                   Relationships: [
                     {
@@ -305,17 +305,63 @@ isOneToOne: false
                   ]
                 },"organizations": {
                   Row: {
-                    "created_at": string,"currency": string,"id": string,"name": string,"timezone": string
+                    "created_at": string,"currency": string,"id": string,"name": string,"timezone": string,"vat_rate": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"currency"?: string,"id"?: string,"name": string,"timezone"?: string
+                    "created_at"?: string,"currency"?: string,"id"?: string,"name": string,"timezone"?: string,"vat_rate"?: number
                   }
                   Update: {
-                    "created_at"?: string,"currency"?: string,"id"?: string,"name"?: string,"timezone"?: string
+                    "created_at"?: string,"currency"?: string,"id"?: string,"name"?: string,"timezone"?: string,"vat_rate"?: number
                   }
                   Relationships: [
                     
+                  ]
+                },"payment_methods": {
+                  Row: {
+                    "code": string,"fee_pct": number,"id": string,"is_active": boolean,"name": string,"organization_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"fee_pct"?: number,"id"?: string,"is_active"?: boolean,"name": string,"organization_id": string
+                  }
+                  Update: {
+                    "code"?: string,"fee_pct"?: number,"id"?: string,"is_active"?: boolean,"name"?: string,"organization_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payment_methods_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payments": {
+                  Row: {
+                    "amount": number,"created_at": string,"created_by": string,"fee_amount": number,"fee_pct": number,"id": string,"kind": Database["public"]['Enums']["payment_kind"],"method_id": string,"organization_id": string,"reference": string | null,"return_id": string | null,"sale_id": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"created_at"?: string,"created_by": string,"fee_amount"?: number,"fee_pct"?: number,"id"?: string,"kind": Database["public"]['Enums']["payment_kind"],"method_id": string,"organization_id": string,"reference"?: string | null,"return_id"?: string | null,"sale_id": string,"status"?: string
+                  }
+                  Update: {
+                    "amount"?: number,"created_at"?: string,"created_by"?: string,"fee_amount"?: number,"fee_pct"?: number,"id"?: string,"kind"?: Database["public"]['Enums']["payment_kind"],"method_id"?: string,"organization_id"?: string,"reference"?: string | null,"return_id"?: string | null,"sale_id"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payments_organization_id_method_id_fkey"
+      columns: ["organization_id","method_id"]
+isOneToOne: false
+      referencedRelation: "payment_methods"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "payments_organization_id_sale_id_fkey"
+      columns: ["organization_id","sale_id"]
+isOneToOne: false
+      referencedRelation: "sales"
+      referencedColumns: ["organization_id","id"]
+    }
                   ]
                 },"permissions": {
                   Row: {
@@ -565,6 +611,84 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"sale_item_costs": {
+                  Row: {
+                    "organization_id": string,"sale_item_id": string,"unit_cost": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "organization_id": string,"sale_item_id": string,"unit_cost"?: number | null
+                  }
+                  Update: {
+                    "organization_id"?: string,"sale_item_id"?: string,"unit_cost"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sale_item_costs_organization_id_sale_item_id_fkey"
+      columns: ["organization_id","sale_item_id"]
+isOneToOne: false
+      referencedRelation: "sale_items"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },"sale_items": {
+                  Row: {
+                    "device_unit_id": string | null,"discount_amount": number,"gross_amount": number,"id": string,"net_amount": number,"organization_id": string,"quantity": number,"returned_quantity": number,"sale_id": string,"unit_price": number,"variant_id": string,"vat_amount": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "device_unit_id"?: string | null,"discount_amount"?: number,"gross_amount": number,"id"?: string,"net_amount": number,"organization_id": string,"quantity": number,"returned_quantity"?: number,"sale_id": string,"unit_price": number,"variant_id": string,"vat_amount": number
+                  }
+                  Update: {
+                    "device_unit_id"?: string | null,"discount_amount"?: number,"gross_amount"?: number,"id"?: string,"net_amount"?: number,"organization_id"?: string,"quantity"?: number,"returned_quantity"?: number,"sale_id"?: string,"unit_price"?: number,"variant_id"?: string,"vat_amount"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sale_items_organization_id_device_unit_id_fkey"
+      columns: ["organization_id","device_unit_id"]
+isOneToOne: false
+      referencedRelation: "device_units"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "sale_items_organization_id_sale_id_fkey"
+      columns: ["organization_id","sale_id"]
+isOneToOne: false
+      referencedRelation: "sales"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "sale_items_organization_id_variant_id_fkey"
+      columns: ["organization_id","variant_id"]
+isOneToOne: false
+      referencedRelation: "product_variants"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },"sales": {
+                  Row: {
+                    "branch_id": string,"cashier_id": string,"created_at": string,"customer_name": string | null,"discount_total": number,"gross_total": number,"id": string,"idempotency_key": string,"net_total": number,"number": number,"organization_id": string,"payload_hash": string,"status": Database["public"]['Enums']["sale_status"],"subtotal": number,"vat_rate": number,"vat_total": number,"void_reason": string | null,"voided_at": string | null,"voided_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"cashier_id": string,"created_at"?: string,"customer_name"?: string | null,"discount_total"?: number,"gross_total"?: number,"id"?: string,"idempotency_key": string,"net_total"?: number,"number"?: never,"organization_id": string,"payload_hash": string,"status"?: Database["public"]['Enums']["sale_status"],"subtotal"?: number,"vat_rate": number,"vat_total"?: number,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string,"cashier_id"?: string,"created_at"?: string,"customer_name"?: string | null,"discount_total"?: number,"gross_total"?: number,"id"?: string,"idempotency_key"?: string,"net_total"?: number,"number"?: never,"organization_id"?: string,"payload_hash"?: string,"status"?: Database["public"]['Enums']["sale_status"],"subtotal"?: number,"vat_rate"?: number,"vat_total"?: number,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sales_organization_id_branch_id_fkey"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "sales_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"staff_branches": {
                   Row: {
                     "branch_id": string,"created_at": string,"organization_id": string,"user_id": string
@@ -652,6 +776,9 @@ isOneToOne: false
 "commit_receipt":
 { Args: { "p_idempotency_key": string,"p_receipt_id": string }; Returns: string
                            },
+"complete_sale":
+{ Args: { "p_branch_id": string,"p_customer_name": string,"p_idempotency_key": string,"p_items": Json,"p_payments": Json }; Returns: string
+                           },
 "create_receipt":
 { Args: { "p_branch_id": string,"p_reference": string,"p_supplier_name": string }; Returns: string
                            },
@@ -685,7 +812,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "branch_scope": "SINGLE"|"MULTIPLE"|"ALL","device_status": "IN_STOCK"|"RESERVED"|"IN_TRANSIT"|"SOLD"|"QUARANTINE"|"DAMAGED"|"WRITTEN_OFF","identifier_type": "IMEI"|"SERIAL"|"GTIN"|"MODEL_NUMBER"|"INTERNAL","movement_type": "OPENING"|"RECEIPT"|"SALE"|"RETURN"|"VOID"|"TRANSFER_OUT"|"TRANSFER_IN"|"ADJUSTMENT","receipt_status": "DRAFT"|"COMMITTED"|"CANCELLED","tracking_method": "SERIALIZED"|"QUANTITY"
+            "branch_scope": "SINGLE"|"MULTIPLE"|"ALL","device_status": "IN_STOCK"|"RESERVED"|"IN_TRANSIT"|"SOLD"|"QUARANTINE"|"DAMAGED"|"WRITTEN_OFF","identifier_type": "IMEI"|"SERIAL"|"GTIN"|"MODEL_NUMBER"|"INTERNAL","movement_type": "OPENING"|"RECEIPT"|"SALE"|"RETURN"|"VOID"|"TRANSFER_OUT"|"TRANSFER_IN"|"ADJUSTMENT","payment_kind": "SALE"|"REFUND","receipt_status": "DRAFT"|"COMMITTED"|"CANCELLED","sale_status": "COMPLETED"|"VOIDED","tracking_method": "SERIALIZED"|"QUANTITY"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -805,7 +932,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "branch_scope": ["SINGLE", "MULTIPLE", "ALL"],"device_status": ["IN_STOCK", "RESERVED", "IN_TRANSIT", "SOLD", "QUARANTINE", "DAMAGED", "WRITTEN_OFF"],"identifier_type": ["IMEI", "SERIAL", "GTIN", "MODEL_NUMBER", "INTERNAL"],"movement_type": ["OPENING", "RECEIPT", "SALE", "RETURN", "VOID", "TRANSFER_OUT", "TRANSFER_IN", "ADJUSTMENT"],"receipt_status": ["DRAFT", "COMMITTED", "CANCELLED"],"tracking_method": ["SERIALIZED", "QUANTITY"]
+            "branch_scope": ["SINGLE", "MULTIPLE", "ALL"],"device_status": ["IN_STOCK", "RESERVED", "IN_TRANSIT", "SOLD", "QUARANTINE", "DAMAGED", "WRITTEN_OFF"],"identifier_type": ["IMEI", "SERIAL", "GTIN", "MODEL_NUMBER", "INTERNAL"],"movement_type": ["OPENING", "RECEIPT", "SALE", "RETURN", "VOID", "TRANSFER_OUT", "TRANSFER_IN", "ADJUSTMENT"],"payment_kind": ["SALE", "REFUND"],"receipt_status": ["DRAFT", "COMMITTED", "CANCELLED"],"sale_status": ["COMPLETED", "VOIDED"],"tracking_method": ["SERIALIZED", "QUANTITY"]
           }
         }
 } as const

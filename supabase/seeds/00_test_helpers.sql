@@ -105,6 +105,8 @@ begin
     ('bbbbbbbb-0000-0000-0000-000000000001', b, 'B1', 'Branch B1');
   perform app.create_default_roles(a);
   perform app.create_default_roles(b);
+  perform app.create_default_payment_methods(a);
+  perform app.create_default_payment_methods(b);
 
   perform tests.create_user('ownerA@test.local', a);
   perform tests.create_user('areaA@test.local', a);
@@ -179,4 +181,10 @@ begin
   return null;
 end;
 $$;
+grant execute on all functions in schema tests to anon, authenticated;
+
+create or replace function tests.payment_method(p_org_name text, p_code text)
+returns uuid language sql stable security definer set search_path = ''
+as $$ select pm.id from public.payment_methods pm join public.organizations o on o.id = pm.organization_id
+      where o.name = p_org_name and pm.code = p_code $$;
 grant execute on all functions in schema tests to anon, authenticated;

@@ -12,7 +12,12 @@ export type RpcErrorCode =
   | "invalid_identifier"
   | "receipt_not_draft"
   | "missing_cost"
-  | "tracking_method_locked";
+  | "tracking_method_locked"
+  | "device_unavailable"
+  | "payment_mismatch"
+  | "discount_too_high"
+  | "sale_not_voidable"
+  | "return_exceeds_sale";
 
 const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   forbidden: "You don't have permission to do that.",
@@ -28,6 +33,11 @@ const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   receipt_not_draft: "This receiving session is already closed.",
   missing_cost: "Enter a purchase cost for every line before confirming.",
   tracking_method_locked: "This product already has stock or open receipts, so its tracking can't be changed.",
+  device_unavailable: "That phone isn't available to sell here (already sold, or at another branch).",
+  payment_mismatch: "The payments don't add up to the total.",
+  discount_too_high: "That discount is more than your role allows.",
+  sale_not_voidable: "This sale can't be voided (only same-day sales with no returns). Use a return instead.",
+  return_exceeds_sale: "You can't return more than was sold.",
   unknown: "Something went wrong. Please try again.",
 };
 

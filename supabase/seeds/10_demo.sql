@@ -93,6 +93,22 @@ begin
   from (values ('RM-14C-4-128-BLK', '6941812712345'), ('RM-14C-8-256-GRN', '6941812798765')) as codes(sku, gtin)
   join public.product_variants pv on pv.organization_id = demo and pv.sku = codes.sku;
 
+  -- Opening stock for quantity-tracked Redmi phones, with costs and OPENING ledger movements.
+  insert into public.branch_inventory (organization_id, branch_id, variant_id, on_hand)
+  select demo, b.id, pv.id, st.qty
+  from (values ('DXB-01', 'RM-14C-4-128-BLK', 12), ('DXB-01', 'RM-14C-8-256-GRN', 5), ('DXB-02', 'RM-14C-4-128-BLK', 4))
+       as st(code, sku, qty)
+  join public.branches b on b.organization_id = demo and b.code = st.code
+  join public.product_variants pv on pv.organization_id = demo and pv.sku = st.sku;
+  insert into public.inventory_costs (branch_inventory_id, organization_id, avg_unit_cost)
+  select bi.id, demo, case pv.sku when 'RM-14C-4-128-BLK' then 230 else 320 end
+  from public.branch_inventory bi join public.product_variants pv on pv.id = bi.variant_id
+  where bi.organization_id = demo;
+  insert into public.inventory_movements (organization_id, branch_id, variant_id, movement_type, qty_delta, ref_type, ref_id, actor_id, reason)
+  select demo, bi.branch_id, bi.variant_id, 'OPENING', bi.on_hand, 'opening_balance', gen_random_uuid(),
+         (select id from public.profiles where email = 'owner@demo.test'), 'Demo opening stock'
+  from public.branch_inventory bi where bi.organization_id = demo;
+
   -- Company 2 (same branch code on purpose: proves isolation) ------------------------------
   insert into public.organizations (id, name) values (second, 'Second Phones Trading');
   insert into public.branches (organization_id, code, name) values (second, 'DXB-01', 'Karama');

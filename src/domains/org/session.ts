@@ -1,4 +1,5 @@
 import "server-only";
+import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
@@ -60,4 +61,12 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
 export async function getBranchByCode(code: string): Promise<Branch | null> {
   const ctx = await getSessionContext();
   return ctx?.branches.find((b) => b.code === code) ?? null;
+}
+
+/** The branch (by URL code) if the signed-in user holds `permission` there; otherwise renders the 404 page. */
+export async function requireBranchPermission(code: string, permission: Permission) {
+  const ctx = await getSessionContext();
+  const branch = await getBranchByCode(decodeURIComponent(code));
+  if (!ctx || !branch || !ctx.permissions.includes(permission)) notFound();
+  return { ctx, branch };
 }

@@ -27,6 +27,6 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       - name: Apply migrations
-        run: supabase db push --remote="$SUPABASE_DB_URL"
+        run: supabase db push --remote="$SUPABASE_DB_URL" --yes
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}

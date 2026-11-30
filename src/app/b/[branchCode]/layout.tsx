@@ -3,12 +3,14 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
 import { navFor } from "@/domains/org/nav";
-import { getBranchByCode, getSessionContext } from "@/domains/org/session";
+import { getBranchByCode, getSessionContext, redirectIfLapsed } from "@/domains/org/session";
+import { TrialBanner } from "@/domains/org/trial-banner";
 
 async function BranchFrame({ params, children }: { params: Promise<{ branchCode: string }>; children: ReactNode }) {
   const { branchCode } = await params;
   const ctx = await getSessionContext();
   if (!ctx) redirect("/login");
+  redirectIfLapsed(ctx);
   const branch = await getBranchByCode(decodeURIComponent(branchCode));
   if (!branch) notFound();
 
@@ -33,6 +35,7 @@ async function BranchFrame({ params, children }: { params: Promise<{ branchCode:
           <SignOutButton />
         </div>
       </header>
+      <TrialBanner ctx={ctx} />
       <nav aria-label="Main" className="flex gap-1 overflow-x-auto border-b px-2 py-1">
         {items.map((item) => (
           <Link

@@ -20,6 +20,7 @@ const ITEMS: Array<NavItem & { needs: Permission[] }> = [
   { href: "/settings/staff", label: "Staff", needs: ["staff.manage"] },
   { href: "/settings/roles", label: "Roles", needs: ["roles.manage"] },
   { href: "/settings/import", label: "Import stock", needs: ["inventory.adjust"] },
+  { href: "/settings/branches", label: "Branches", needs: ["branches.manage"] },
 ];
 
 /** Navigation for a user's permissions. Convenience only: RLS and RPCs enforce access. */

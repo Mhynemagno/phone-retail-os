@@ -2,11 +2,15 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
-import { getSessionContext } from "@/domains/org/session";
+import { getSessionContext, redirectIfLapsed } from "@/domains/org/session";
+import { isPlatformAdmin } from "@/domains/platform/queries";
 
 async function BranchPicker() {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/login");
+  redirectIfLapsed(ctx);
+  const platformAdmin = await isPlatformAdmin();
+  if (platformAdmin && ctx.branches.length === 0) redirect("/platform");
   if (ctx.branches.length === 1) redirect(`/b/${encodeURIComponent(ctx.branches[0].code)}`);
 
   return (
@@ -26,6 +30,11 @@ async function BranchPicker() {
         </div>
       ) : (
         <>
+          {platformAdmin && (
+            <Link href="/platform" className="rounded-lg border p-3 font-medium hover:bg-muted">
+              Platform admin
+            </Link>
+          )}
           {ctx.permissions.includes("reports.view") && (
             <Link href="/central" className="rounded-lg border p-3 font-medium hover:bg-muted">
               Business Central <span className="block text-sm font-normal text-muted-foreground">Reports across your branches</span>

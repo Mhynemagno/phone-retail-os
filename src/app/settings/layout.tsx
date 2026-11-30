@@ -2,15 +2,18 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
-import { getSessionContext } from "@/domains/org/session";
+import { getSessionContext, redirectIfLapsed } from "@/domains/org/session";
 
 async function SettingsFrame({ children }: { children: ReactNode }) {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/login");
+  redirectIfLapsed(ctx);
   const canStaff = ctx.permissions.includes("staff.manage");
   const canRoles = ctx.permissions.includes("roles.manage");
   const canImport = ctx.permissions.includes("inventory.adjust");
-  if (!canStaff && !canRoles && !canImport) notFound();
+  const canBranches = ctx.permissions.includes("branches.manage");
+  const isOwner = !!ctx.subscription?.isOwner;
+  if (!canStaff && !canRoles && !canImport && !canBranches) notFound();
 
   return (
     <>
@@ -35,6 +38,16 @@ async function SettingsFrame({ children }: { children: ReactNode }) {
         {canRoles && (
           <Link href="/settings/roles" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
             Roles
+          </Link>
+        )}
+        {canBranches && (
+          <Link href="/settings/branches" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
+            Branches
+          </Link>
+        )}
+        {isOwner && (
+          <Link href="/billing" className="rounded-md px-3 py-1.5 text-sm hover:bg-muted">
+            Plan &amp; billing
           </Link>
         )}
         {canImport && (

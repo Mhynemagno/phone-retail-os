@@ -28,6 +28,11 @@ export async function inviteStaffAction(input: InviteInput): Promise<ActionResul
   if (!ctx?.company || !ctx.permissions.includes("staff.manage")) return { ok: false, error: toRpcError({ message: "forbidden" }).message };
 
   const v = parsed.data;
+  // The database enforces the plan's staff limit too; checking first gives a clear message instead of an auth error.
+  const sub = ctx.subscription;
+  if (sub?.maxStaff != null && sub.staffUsed >= sub.maxStaff) {
+    return { ok: false, error: `Your ${sub.planName} plan allows ${sub.maxStaff} staff. Ask us to upgrade your plan to add more.` };
+  }
   const h = await headers();
   const origin = h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   const admin = createAdminClient();

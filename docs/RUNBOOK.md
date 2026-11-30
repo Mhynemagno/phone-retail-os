@@ -90,6 +90,24 @@ Local settings live in `supabase/config.jsonc`; remote projects need the equival
    imported until the whole file is clean. Then count the shelves and compare with **Business Central → Stock now**
    before going live (blueprint §13).
 
+## Subscriptions (manual invoicing)
+
+Plans: **Starter** AED 199/month (1 branch, 5 staff), **Growth** AED 499 (5 branches, 25 staff), **Business** AED 999
+(unlimited), all excluding VAT. New companies get a 14-day Growth trial. When a trial or paid period ends, the company
+is fully blocked: its owner can only see **Plan & billing**, and staff see "subscription has ended". Nothing is deleted.
+
+**Make someone a platform admin** (us, not a company; once per person, in the project's SQL editor). They sign up or
+are created in Authentication → Users first, then:
+
+```sql
+insert into public.platform_admins (user_id) select id from auth.users where email = '<admin email>';
+```
+
+**Record a payment:** sign in as the platform admin; you land on **/platform**. For the company, choose the plan and
+set **Paid until** (inclusive, Dubai date), then **Save**. Every change is in the company's audit log. To extend a
+trial, set **Trial ends** instead. Plan limits stop new branches and staff above the limit; downgrading never removes
+anything that already exists.
+
 ## Outage procedure (MVP is online-only)
 
 If the app or Supabase is unreachable, keep selling on paper and enter everything afterwards. Nothing syncs on its own.

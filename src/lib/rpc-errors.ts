@@ -20,7 +20,9 @@ export type RpcErrorCode =
   | "return_exceeds_sale"
   | "refund_exceeds_payment"
   | "transfer_invalid_state"
-  | "transfer_device_mismatch";
+  | "transfer_device_mismatch"
+  | "plan_limit"
+  | "branch_code_taken";
 
 const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   forbidden: "You don't have permission to do that.",
@@ -44,6 +46,8 @@ const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   refund_exceeds_payment: "Refunds go back the way the customer paid, up to what they paid that way.",
   transfer_invalid_state: "This transfer has already moved on (it may have been approved, dispatched or cancelled). Refresh to see its status.",
   transfer_device_mismatch: "Scan exactly the phones on this transfer, from the sending branch's stock.",
+  plan_limit: "Your plan's limit is reached. Ask us to upgrade your plan to add more (see Plan & billing).",
+  branch_code_taken: "Another branch already uses that code.",
   unknown: "Something went wrong. Please try again.",
 };
 

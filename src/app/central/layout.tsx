@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
-import { getSessionContext } from "@/domains/org/session";
+import { getSessionContext, redirectIfLapsed } from "@/domains/org/session";
 
 async function CentralFrame({ children }: { children: ReactNode }) {
   const ctx = await getSessionContext();
   if (!ctx) redirect("/login");
+  redirectIfLapsed(ctx);
   if (!ctx.permissions.includes("reports.view")) notFound();
   return (
     <>

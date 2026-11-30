@@ -1,5 +1,5 @@
 import "server-only";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
@@ -7,6 +7,23 @@ import type { Permission } from "./permissions";
 
 export type BranchScope = "SINGLE" | "MULTIPLE" | "ALL";
 export type Branch = { id: string; code: string; name: string };
+
+export type Subscription = {
+  organizationName: string;
+  status: "active" | "trial" | "lapsed";
+  planCode: string | null;
+  planName: string | null;
+  monthlyPrice: number | null;
+  maxBranches: number | null;
+  maxStaff: number | null;
+  branchesUsed: number;
+  staffUsed: number;
+  trialEndsAt: string | null;
+  /** Whole days left in the trial (0 on its last day); null when not on a trial. */
+  trialDaysLeft: number | null;
+  paidUntil: string | null;
+  isOwner: boolean;
+};
 
 export type SessionContext = {
   userId: string;
@@ -16,6 +33,8 @@ export type SessionContext = {
   role: { id: string; name: string; scope: BranchScope; maxDiscountPct: number; isOwnerRole: boolean } | null;
   permissions: Permission[];
   branches: Branch[];
+  /** The company's plan; answers even when the company has lapsed (then everything else is empty). */
+  subscription: Subscription | null;
 };
 
 /** Who is signed in and what they may do. Null when signed out. Cached per request. */
@@ -26,7 +45,7 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
   const userId = claims?.claims?.sub;
   if (!userId) return null;
 
-  const [profileRes, accessRes, branchesRes] = await Promise.all([
+  const [profileRes, accessRes, branchesRes, subRes] = await Promise.all([
     supabase
       .from("profiles")
       .select("full_name, email, organizations(id, name), roles(id, name, branch_scope, max_discount_pct, is_owner_role)")
@@ -34,7 +53,9 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
       .maybeSingle(),
     supabase.rpc("my_access").maybeSingle(),
     supabase.from("branches").select("id, code, name").order("code"),
+    supabase.rpc("my_subscription").maybeSingle(),
   ]);
+  const sub = subRes.data;
 
   const profile = profileRes.data;
   const role = profile?.roles;
@@ -54,8 +75,33 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
       : null,
     permissions: (accessRes.data?.permissions ?? []) as Permission[],
     branches: branchesRes.data ?? [],
+    subscription: sub
+      ? {
+          organizationName: sub.organization_name,
+          status: sub.status as Subscription["status"],
+          planCode: sub.plan_code,
+          planName: sub.plan_name,
+          monthlyPrice: sub.monthly_price,
+          maxBranches: sub.max_branches,
+          maxStaff: sub.max_staff,
+          branchesUsed: sub.branches_used,
+          staffUsed: sub.staff_used,
+          trialEndsAt: sub.trial_ends_at,
+          trialDaysLeft:
+            sub.status === "trial" && sub.trial_ends_at
+              ? Math.max(0, Math.ceil((Date.parse(sub.trial_ends_at) - Date.now()) / 86_400_000))
+              : null,
+          paidUntil: sub.paid_until,
+          isOwner: sub.is_owner,
+        }
+      : null,
   };
 });
+
+/** Send people from a lapsed company to the billing page (the database already refuses them everything else). */
+export function redirectIfLapsed(ctx: SessionContext) {
+  if (ctx.subscription?.status === "lapsed") redirect("/billing");
+}
 
 /** A branch the signed-in user may access, by code (codes are unique per company; RLS scopes to the user). */
 export async function getBranchByCode(code: string): Promise<Branch | null> {

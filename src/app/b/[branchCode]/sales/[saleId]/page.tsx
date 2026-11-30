@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -47,7 +48,15 @@ async function Receipt({ params }: { params: Promise<{ branchCode: string; saleI
               {i.quantity} × {i.label}
               <span className="block font-mono text-xs text-muted-foreground">
                 {i.sku}
-                {i.identifiers.length > 0 && ` · IMEI ${i.identifiers.join(" / ")}`}
+                {i.identifiers.length > 0 && " · IMEI "}
+                {i.identifiers.length > 0 &&
+                  (i.device_unit_id ? (
+                    <Link href={`/b/${encodeURIComponent(branch.code)}/devices/${i.device_unit_id}`} className="underline-offset-4 hover:underline">
+                      {i.identifiers.join(" / ")}
+                    </Link>
+                  ) : (
+                    i.identifiers.join(" / ")
+                  ))}
               </span>
               {n(i.discount_amount) > 0 && <span className="block text-xs">Discount {formatAed(n(i.discount_amount))}</span>}
               {i.returned_quantity > 0 && <span className="block text-xs">Returned: {i.returned_quantity}</span>}

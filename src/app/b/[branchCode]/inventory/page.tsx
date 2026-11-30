@@ -13,6 +13,10 @@ async function Stock({ params }: { params: Promise<{ branchCode: string }> }) {
 
   return (
     <>
+      <form method="get" action={`/b/${encodeURIComponent(branch.code)}/devices`} role="search" className="flex items-center gap-2 text-sm">
+        <label htmlFor="find-imei">Find a phone</label>
+        <input id="find-imei" name="imei" inputMode="numeric" placeholder="IMEI" className="h-8 w-48 rounded-md border bg-background px-2" />
+      </form>
       <div className="flex flex-wrap gap-3 text-sm">
         <Link href={`${base}/movements`} className="underline underline-offset-4">
           Movement history

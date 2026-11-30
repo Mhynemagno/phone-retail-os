@@ -8,12 +8,17 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { processReturnAction, voidSaleAction } from "./actions";
 import { formatAed } from "./money";
-import type { PaymentMethod } from "./queries";
+type RefundMethod = { id: string; name: string; refundable: number };
 
 type Item = { id: string; sku: string; label: string; quantity: number; remaining: number; gross: number };
 
-/** Refund for q of a line = round(line gross × q / quantity, 2) — same as process_return. */
-const refundFor = (i: Item, q: number) => Math.round((Math.round(i.gross * 100) * q) / i.quantity) / 100;
+/** Same telescoping split as process_return: returns of a line over several visits add up to the line exactly. */
+function refundFor(i: Item, q: number) {
+  const fils = Math.round(i.gross * 100);
+  const before = i.quantity - i.remaining;
+  const upTo = (n: number) => Math.round((fils * n) / i.quantity);
+  return (upTo(before + q) - upTo(before)) / 100;
+}
 
 export function SaleActions({
   saleId,
@@ -24,7 +29,7 @@ export function SaleActions({
 }: {
   saleId: string;
   items: Item[];
-  methods: PaymentMethod[];
+  methods: RefundMethod[];
   canReturn: boolean;
   canVoid: boolean;
 }) {
@@ -45,8 +50,14 @@ export function SaleActions({
   async function run(action: () => Promise<{ ok: boolean; error?: string }>) {
     setBusy(true);
     setError(null);
-    const res = await action();
-    setBusy(false);
+    let res: { ok: boolean; error?: string };
+    try {
+      res = await action();
+    } catch {
+      res = { ok: false, error: "Connection problem. Check the connection and try again: it won't be recorded twice." };
+    } finally {
+      setBusy(false);
+    }
     if (!res.ok) return setError(res.error ?? "Something went wrong.");
     setMode("none");
     setQty({});
@@ -88,12 +99,14 @@ export function SaleActions({
               />
             </div>
           ))}
-          <p className="font-medium">Refund to</p>
-          <RadioGroup value={methodId} onValueChange={(v) => setMethodId(String(v))} className="grid grid-cols-2 gap-2">
+          <p id="refund-to" className="font-medium">Refund to (how the customer paid)</p>
+          <RadioGroup aria-labelledby="refund-to" value={methodId} onValueChange={(v) => setMethodId(String(v))} className="grid grid-cols-2 gap-2">
             {methods.map((m) => (
               <label key={m.id} className="flex items-center gap-2">
                 <RadioGroupItem value={m.id} />
-                <span>{m.name}</span>
+                <span>
+                  {m.name} <span className="text-xs text-muted-foreground">(up to {formatAed(m.refundable)})</span>
+                </span>
               </label>
             ))}
           </RadioGroup>

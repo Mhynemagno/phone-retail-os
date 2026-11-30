@@ -1,6 +1,9 @@
 import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 // The cart is a draft, not a sale (blueprint §8): nothing is reserved until complete_sale succeeds.
+// It is kept in this browser tab (sessionStorage) so a reload after a network error keeps the cart AND its
+// idempotency key: pressing "Complete sale" again can never record the same sale twice.
 export type CartLine = { key: string; variantId: string; deviceId: string | null; imei: string | null; quantity: number; discount: number };
 export type CartPayment = { methodId: string; amount: number; reference: string };
 
@@ -23,7 +26,9 @@ type Cart = {
 
 const fresh = () => ({ lines: [] as CartLine[], payments: [] as CartPayment[], idempotencyKey: crypto.randomUUID() });
 
-export const useCart = create<Cart>((set, get) => ({
+export const useCart = create<Cart>()(
+  persist(
+    (set, get) => ({
   branchId: null,
   ...fresh(),
   ensureBranch: (branchId) => {
@@ -56,4 +61,12 @@ export const useCart = create<Cart>((set, get) => ({
   removePayment: (index) =>
     set((s) => ({ payments: s.payments.filter((_, i) => i !== index), idempotencyKey: crypto.randomUUID() })),
   reset: () => set(fresh()),
-}));
+    }),
+    {
+      name: "pos-cart",
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: (s) => ({ branchId: s.branchId, lines: s.lines, payments: s.payments, idempotencyKey: s.idempotencyKey }),
+      skipHydration: true, // hydrated in an effect, after the server-rendered first paint
+    },
+  ),
+);

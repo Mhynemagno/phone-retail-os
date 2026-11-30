@@ -19,8 +19,14 @@ export function QuarantineRow({ branchId, row }: { branchId: string; row: Row })
   async function release(restock: boolean) {
     setBusy(true);
     setError(null);
-    const res = await releaseQuarantineAction(branchId, { variantId: row.variantId, deviceId: row.deviceId, quantity, restock, reason, key });
-    setBusy(false);
+    let res: { ok: true } | { ok: false; error: string };
+    try {
+      res = await releaseQuarantineAction(branchId, { variantId: row.variantId, deviceId: row.deviceId, quantity, restock, reason, key });
+    } catch {
+      res = { ok: false, error: "Connection problem. Check the connection and try again: it won't be recorded twice." };
+    } finally {
+      setBusy(false);
+    }
     if (!res.ok) return setError(res.error);
     setKey(crypto.randomUUID());
     router.refresh();

@@ -17,7 +17,8 @@ export type RpcErrorCode =
   | "payment_mismatch"
   | "discount_too_high"
   | "sale_not_voidable"
-  | "return_exceeds_sale";
+  | "return_exceeds_sale"
+  | "refund_exceeds_payment";
 
 const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   forbidden: "You don't have permission to do that.",
@@ -38,6 +39,7 @@ const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   discount_too_high: "That discount is more than your role allows.",
   sale_not_voidable: "This sale can't be voided (only same-day sales with no returns). Use a return instead.",
   return_exceeds_sale: "You can't return more than was sold.",
+  refund_exceeds_payment: "Refunds go back the way the customer paid, up to what they paid that way.",
   unknown: "Something went wrong. Please try again.",
 };
 

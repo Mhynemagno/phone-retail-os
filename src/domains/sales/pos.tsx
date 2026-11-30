@@ -30,7 +30,9 @@ export function Pos({ branchId, branchCode, variants, methods, vatRate, canDisco
   const router = useRouter();
   const cart = useCart();
   const { ensureBranch } = cart;
-  useEffect(() => ensureBranch(branchId), [branchId, ensureBranch]);
+  useEffect(() => {
+    void Promise.resolve(useCart.persist.rehydrate()).then(() => ensureBranch(branchId));
+  }, [branchId, ensureBranch]);
   const byId = useMemo(() => new Map(variants.map((v) => [v.id, v])), [variants]);
   const gate = useRef(createScanGate());
   const scanRef = useRef<HTMLInputElement>(null);
@@ -88,7 +90,9 @@ export function Pos({ branchId, branchCode, variants, methods, vatRate, canDisco
 
   async function complete() {
     setBusy(true);
-    const res = await completeSaleAction(branchId, {
+    let res: Awaited<ReturnType<typeof completeSaleAction>>;
+    try {
+      res = await completeSaleAction(branchId, {
       items: cart.lines.map((l) => ({
         variant_id: l.variantId,
         ...(l.deviceId ? { device_unit_id: l.deviceId } : {}),
@@ -99,7 +103,12 @@ export function Pos({ branchId, branchCode, variants, methods, vatRate, canDisco
       customerName: customer.trim(),
       idempotencyKey: cart.idempotencyKey,
     });
-    setBusy(false);
+    } catch {
+      // The sale may or may not have been saved. The cart and its key are kept, so retrying is safe.
+      return setFeedback({ ok: false, text: "Connection problem. Check the connection and press Complete sale again: it won't be recorded twice." });
+    } finally {
+      setBusy(false);
+    }
     if (!res.ok) return setFeedback({ ok: false, text: res.error });
     cart.reset();
     router.push(`/b/${encodeURIComponent(branchCode)}/sales/${res.saleId}`);
@@ -229,7 +238,7 @@ export function Pos({ branchId, branchCode, variants, methods, vatRate, canDisco
           <p className="font-medium tabular-nums">Remaining: {formatAed(Math.max(remaining, 0))}</p>
           {remaining > 0 && cart.lines.length > 0 && (
             <>
-              <RadioGroup value={methodId} onValueChange={(v) => setMethodId(String(v))} className="grid grid-cols-2 gap-2">
+              <RadioGroup aria-label="Payment method" value={methodId} onValueChange={(v) => setMethodId(String(v))} className="grid grid-cols-2 gap-2">
                 {methods.map((m) => (
                   <label key={m.id} className="flex items-center gap-2">
                     <RadioGroupItem value={m.id} />

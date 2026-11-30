@@ -64,26 +64,30 @@ export async function getSale(saleId: string) {
     .from("sales")
     .select(
       `id, number, branch_id, status, created_at, cashier_id, customer_name, vat_rate, subtotal, discount_total, net_total, vat_total, gross_total, void_reason,
-       sale_items(id, variant_id, device_unit_id, quantity, unit_price, discount_amount, gross_amount, returned_quantity,
+       sale_items(id, variant_id, device_unit_id, quantity, unit_price, discount_amount, gross_amount, returned_quantity, identifiers,
          product_variants(sku, ram_gb, storage_gb, color, product_models(name, brands(name)))),
-       payments(id, kind, amount, reference, status, created_at, payment_methods(name))`,
+       payments(id, method_id, kind, amount, reference, status, created_at, payment_methods(name))`,
     )
     .eq("id", saleId)
     .maybeSingle();
   if (!s) return null;
-  const deviceIds = s.sale_items.flatMap((i) => (i.device_unit_id ? [i.device_unit_id] : []));
-  const { data: idents } = deviceIds.length
-    ? await supabase.from("device_identifiers").select("device_unit_id, value").in("device_unit_id", deviceIds)
-    : { data: [] };
   const { data: cashier } = await supabase.from("profiles").select("full_name").eq("id", s.cashier_id).maybeSingle();
+  // Refunds can only go back the way the customer paid, up to what is left on each method.
+  const byMethod = new Map<string, { id: string; name: string; refundable: number }>();
+  for (const p of s.payments) {
+    const m = byMethod.get(p.method_id) ?? { id: p.method_id, name: p.payment_methods?.name ?? "", refundable: 0 };
+    m.refundable = Math.round((m.refundable + (p.kind === "SALE" ? 1 : -1) * Number(p.amount)) * 100) / 100;
+    byMethod.set(p.method_id, m);
+  }
   return {
     ...s,
+    refundMethods: [...byMethod.values()].filter((m) => m.refundable > 0),
     cashierName: cashier?.full_name ?? null,
     items: s.sale_items.map((i) => ({
       ...i,
       label: i.product_variants ? label(i.product_variants) : "",
       sku: i.product_variants?.sku ?? "",
-      identifiers: (idents ?? []).filter((d) => d.device_unit_id === i.device_unit_id).map((d) => d.value),
+      identifiers: i.identifiers, // snapshotted at sale time (warranty), independent of the device's current branch
     })),
   };
 }

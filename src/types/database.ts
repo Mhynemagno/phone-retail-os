@@ -303,6 +303,26 @@ isOneToOne: false
       referencedColumns: ["organization_id","id"]
     }
                   ]
+                },"org_sequences": {
+                  Row: {
+                    "last_value": number,"name": string,"organization_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "last_value": number,"name": string,"organization_id": string
+                  }
+                  Update: {
+                    "last_value"?: number,"name"?: string,"organization_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "org_sequences_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"organizations": {
                   Row: {
                     "created_at": string,"currency": string,"id": string,"name": string,"timezone": string,"vat_rate": number
@@ -671,14 +691,14 @@ isOneToOne: false
                   ]
                 },"sale_items": {
                   Row: {
-                    "device_unit_id": string | null,"discount_amount": number,"gross_amount": number,"id": string,"net_amount": number,"organization_id": string,"quantity": number,"returned_quantity": number,"sale_id": string,"unit_price": number,"variant_id": string,"vat_amount": number
+                    "device_unit_id": string | null,"discount_amount": number,"gross_amount": number,"id": string,"identifiers": (string)[],"net_amount": number,"organization_id": string,"quantity": number,"returned_quantity": number,"sale_id": string,"unit_price": number,"variant_id": string,"vat_amount": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "device_unit_id"?: string | null,"discount_amount"?: number,"gross_amount": number,"id"?: string,"net_amount": number,"organization_id": string,"quantity": number,"returned_quantity"?: number,"sale_id": string,"unit_price": number,"variant_id": string,"vat_amount": number
+                    "device_unit_id"?: string | null,"discount_amount"?: number,"gross_amount": number,"id"?: string,"identifiers"?: (string)[],"net_amount": number,"organization_id": string,"quantity": number,"returned_quantity"?: number,"sale_id": string,"unit_price": number,"variant_id": string,"vat_amount": number
                   }
                   Update: {
-                    "device_unit_id"?: string | null,"discount_amount"?: number,"gross_amount"?: number,"id"?: string,"net_amount"?: number,"organization_id"?: string,"quantity"?: number,"returned_quantity"?: number,"sale_id"?: string,"unit_price"?: number,"variant_id"?: string,"vat_amount"?: number
+                    "device_unit_id"?: string | null,"discount_amount"?: number,"gross_amount"?: number,"id"?: string,"identifiers"?: (string)[],"net_amount"?: number,"organization_id"?: string,"quantity"?: number,"returned_quantity"?: number,"sale_id"?: string,"unit_price"?: number,"variant_id"?: string,"vat_amount"?: number
                   }
                   Relationships: [
                     {
@@ -703,14 +723,14 @@ isOneToOne: false
                   ]
                 },"sale_return_items": {
                   Row: {
-                    "organization_id": string,"quantity": number,"return_id": string,"sale_item_id": string
+                    "gross_amount": number,"net_amount": number,"organization_id": string,"quantity": number,"return_id": string,"sale_item_id": string,"vat_amount": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "organization_id": string,"quantity": number,"return_id": string,"sale_item_id": string
+                    "gross_amount"?: number,"net_amount"?: number,"organization_id": string,"quantity": number,"return_id": string,"sale_item_id": string,"vat_amount"?: number
                   }
                   Update: {
-                    "organization_id"?: string,"quantity"?: number,"return_id"?: string,"sale_item_id"?: string
+                    "gross_amount"?: number,"net_amount"?: number,"organization_id"?: string,"quantity"?: number,"return_id"?: string,"sale_item_id"?: string,"vat_amount"?: number
                   }
                   Relationships: [
                     {
@@ -759,10 +779,10 @@ isOneToOne: false
                   }
                   ComputedFields: never
                   Insert: {
-                    "branch_id": string,"cashier_id": string,"created_at"?: string,"customer_name"?: string | null,"discount_total"?: number,"gross_total"?: number,"id"?: string,"idempotency_key": string,"net_total"?: number,"number"?: never,"organization_id": string,"payload_hash": string,"status"?: Database["public"]['Enums']["sale_status"],"subtotal"?: number,"vat_rate": number,"vat_total"?: number,"void_idempotency_key"?: string | null,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                    "branch_id": string,"cashier_id": string,"created_at"?: string,"customer_name"?: string | null,"discount_total"?: number,"gross_total"?: number,"id"?: string,"idempotency_key": string,"net_total"?: number,"number": number,"organization_id": string,"payload_hash": string,"status"?: Database["public"]['Enums']["sale_status"],"subtotal"?: number,"vat_rate": number,"vat_total"?: number,"void_idempotency_key"?: string | null,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
                   }
                   Update: {
-                    "branch_id"?: string,"cashier_id"?: string,"created_at"?: string,"customer_name"?: string | null,"discount_total"?: number,"gross_total"?: number,"id"?: string,"idempotency_key"?: string,"net_total"?: number,"number"?: never,"organization_id"?: string,"payload_hash"?: string,"status"?: Database["public"]['Enums']["sale_status"],"subtotal"?: number,"vat_rate"?: number,"vat_total"?: number,"void_idempotency_key"?: string | null,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                    "branch_id"?: string,"cashier_id"?: string,"created_at"?: string,"customer_name"?: string | null,"discount_total"?: number,"gross_total"?: number,"id"?: string,"idempotency_key"?: string,"net_total"?: number,"number"?: number,"organization_id"?: string,"payload_hash"?: string,"status"?: Database["public"]['Enums']["sale_status"],"subtotal"?: number,"vat_rate"?: number,"vat_total"?: number,"void_idempotency_key"?: string | null,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
                   }
                   Relationships: [
                     {

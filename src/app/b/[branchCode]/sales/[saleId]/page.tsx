@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { getBranchByCode, getSessionContext } from "@/domains/org/session";
 import { formatAed } from "@/domains/sales/money";
 import { PrintButton } from "@/domains/sales/print-button";
-import { getPosCatalog, getSale } from "@/domains/sales/queries";
+import { getSale } from "@/domains/sales/queries";
 import { SaleActions } from "@/domains/sales/sale-actions";
 import { formatDateTime } from "@/lib/format";
 
@@ -25,7 +25,6 @@ async function Receipt({ params }: { params: Promise<{ branchCode: string; saleI
     ctx.permissions.includes("sales.void") &&
     dubaiDate(new Date(sale.created_at)) === dubaiDate(new Date()) &&
     sale.items.every((i) => i.returned_quantity === 0);
-  const methods = canReturn ? (await getPosCatalog(branch.id)).methods : [];
 
   return (
     <article className="mx-auto flex w-full max-w-xl flex-col gap-4 rounded-lg border p-6 print:border-0">
@@ -99,7 +98,7 @@ async function Receipt({ params }: { params: Promise<{ branchCode: string; saleI
           remaining: i.quantity - i.returned_quantity,
           gross: n(i.gross_amount),
         }))}
-        methods={methods}
+        methods={sale.refundMethods}
         canReturn={canReturn}
         canVoid={canVoid}
       />

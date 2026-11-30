@@ -107,3 +107,13 @@ test("a manager voids a same-day sale and the stock comes back", async ({ page }
   await page.goto("/b/DXB-01/inventory");
   await expect(page.getByRole("row", { name: /RM-14C-4-128-BLK/ }).getByLabel("On hand")).toHaveText("12");
 });
+
+test("the cart survives a reload, so a network hiccup can't lead to a double sale", async ({ page }) => {
+  await login(page, "sales.deira@demo.test");
+  await page.goto("/b/DXB-01/pos");
+  await scan(page, "6941812712345");
+  await expect(page.getByRole("row", { name: /RM-14C-4-128-BLK/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("row", { name: /RM-14C-4-128-BLK/ })).toBeVisible();
+  await page.getByRole("button", { name: "Remove RM-14C-4-128-BLK" }).click();
+});

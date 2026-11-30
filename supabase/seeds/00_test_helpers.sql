@@ -126,3 +126,37 @@ end;
 $$;
 
 grant execute on all functions in schema tests to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Inventory fixture (requires rbac_fixture). Company A catalog:
+--   variant QTY (Xiaomi, QUANTITY) with stock rows at A1, A2, A3
+--   variant SER (Samsung, SERIALIZED) with devices DEV-A1 at A1 and DEV-A3 at A3 (with costs)
+-- ---------------------------------------------------------------------------
+create or replace function tests.inventory_fixture()
+returns void language plpgsql
+as $$
+declare
+  a uuid := 'aaaaaaaa-0000-0000-0000-000000000000';
+begin
+  insert into public.brands (id, organization_id, name) values
+    ('aaaaaaaa-0000-0000-0000-00000000b001', a, 'Samsung'),
+    ('aaaaaaaa-0000-0000-0000-00000000b002', a, 'Xiaomi');
+  insert into public.product_models (id, organization_id, brand_id, name) values
+    ('aaaaaaaa-0000-0000-0000-00000000c001', a, 'aaaaaaaa-0000-0000-0000-00000000b001', 'Galaxy A16'),
+    ('aaaaaaaa-0000-0000-0000-00000000c002', a, 'aaaaaaaa-0000-0000-0000-00000000b002', 'Redmi 14C');
+  insert into public.product_variants (id, organization_id, model_id, sku, tracking_method, default_price) values
+    ('aaaaaaaa-0000-0000-0000-00000000d001', a, 'aaaaaaaa-0000-0000-0000-00000000c001', 'SER', 'SERIALIZED', 649),
+    ('aaaaaaaa-0000-0000-0000-00000000d002', a, 'aaaaaaaa-0000-0000-0000-00000000c002', 'QTY', 'QUANTITY', 299);
+  insert into public.branch_inventory (organization_id, branch_id, variant_id, on_hand)
+  select a, tests.branch(c), 'aaaaaaaa-0000-0000-0000-00000000d002', 10 from unnest(array['A1','A2','A3']) c;
+  insert into public.inventory_costs (branch_inventory_id, organization_id, avg_unit_cost)
+  select id, a, 210 from public.branch_inventory where organization_id = a;
+  insert into public.device_units (id, organization_id, variant_id, branch_id) values
+    ('aaaaaaaa-0000-0000-0000-0000000de001', a, 'aaaaaaaa-0000-0000-0000-00000000d001', tests.branch('A1')),
+    ('aaaaaaaa-0000-0000-0000-0000000de003', a, 'aaaaaaaa-0000-0000-0000-00000000d001', tests.branch('A3'));
+  insert into public.device_unit_costs (device_unit_id, organization_id, acquisition_cost) values
+    ('aaaaaaaa-0000-0000-0000-0000000de001', a, 520),
+    ('aaaaaaaa-0000-0000-0000-0000000de003', a, 515);
+end;
+$$;
+grant execute on all functions in schema tests to anon, authenticated;

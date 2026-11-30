@@ -118,6 +118,74 @@ begin
          (select id from public.profiles where email = 'owner@demo.test'), 'Demo opening stock'
   from public.branch_inventory bi where bi.organization_id = demo;
 
+  -- Budget phones for the sales assistant (scenario 4), fictional demo specs, branch price override.
+  insert into public.brands (organization_id, name) values (demo, 'Nokia');
+  insert into public.product_models (organization_id, brand_id, name, release_year) values
+    (demo, samsung, 'Galaxy A05', 2023),
+    (demo, xiaomi, 'Redmi A3', 2024),
+    (demo, (select id from public.brands where organization_id = demo and name = 'Nokia'), 'Nokia C32', 2023);
+  insert into public.product_variants (organization_id, model_id, sku, ram_gb, storage_gb, color, tracking_method, imei_count, default_price)
+  select demo, m.id, v.sku, v.ram, v.storage, v.color, v.tracking::public.tracking_method, v.imeis, v.price
+  from (values ('Galaxy A05', 'SM-A055-4-64-BLK', 4, 64, 'Black', 'SERIALIZED', 2, 289),
+               ('Redmi A3', 'RM-A3-3-64-BLK', 3, 64, 'Midnight Black', 'QUANTITY', 1, 299),
+               ('Nokia C32', 'NK-C32-4-64-GRN', 4, 64, 'Autumn Green', 'QUANTITY', 1, 279))
+       as v(model, sku, ram, storage, color, tracking, imeis, price)
+  join public.product_models m on m.organization_id = demo and m.name = v.model;
+
+  update public.product_models m
+     set specs = s.specs::jsonb, spec_source = 'Demo data (fictional)', spec_verified_at = now()
+    from (values
+      ('Galaxy A16', '{"chipset":"Exynos 1330","performance_tier":"mid","display_inches":6.7,"refresh_hz":90,"panel":"OLED","battery_mah":5000,"charging_w":25,"has_ois":false,"video_max":"1080p","network_5g":true,"nfc":true,"update_years":6,"os":"Android","weight_g":200,"ip_rating":"IP54"}'),
+      ('Galaxy S24', '{"chipset":"Exynos 2400","performance_tier":"flagship","display_inches":6.2,"refresh_hz":120,"panel":"OLED","battery_mah":4000,"charging_w":25,"has_ois":true,"video_max":"4K","network_5g":true,"nfc":true,"update_years":7,"os":"Android","weight_g":167,"ip_rating":"IP68"}'),
+      ('Redmi 14C', '{"chipset":"Helio G81-Ultra","performance_tier":"entry","display_inches":6.88,"refresh_hz":120,"panel":"LCD","battery_mah":5160,"charging_w":18,"has_ois":false,"video_max":"1080p","network_5g":false,"nfc":true,"update_years":2,"os":"Android","weight_g":211}'),
+      ('iPhone 15', '{"chipset":"A16 Bionic","performance_tier":"flagship","display_inches":6.1,"refresh_hz":60,"panel":"OLED","battery_mah":3349,"charging_w":20,"has_ois":true,"video_max":"4K","network_5g":true,"nfc":true,"update_years":6,"os":"iOS","weight_g":171,"ip_rating":"IP68"}'),
+      ('Galaxy A05', '{"chipset":"Helio G85","performance_tier":"entry","display_inches":6.7,"refresh_hz":60,"panel":"LCD","battery_mah":5000,"charging_w":25,"has_ois":false,"video_max":"1080p","network_5g":false,"nfc":false,"update_years":4,"os":"Android","weight_g":195}'),
+      ('Redmi A3', '{"chipset":"Helio G36","performance_tier":"entry","display_inches":6.71,"refresh_hz":90,"panel":"LCD","battery_mah":5000,"charging_w":10,"has_ois":false,"video_max":"1080p","network_5g":false,"nfc":false,"update_years":2,"os":"Android","weight_g":193}'),
+      ('Nokia C32', '{"chipset":"Unisoc SC9863A","performance_tier":"entry","display_inches":6.5,"refresh_hz":60,"panel":"LCD","battery_mah":5000,"charging_w":10,"has_ois":false,"video_max":"1080p","network_5g":false,"nfc":true,"update_years":3,"os":"Android","weight_g":199}')
+    ) as s(model, specs)
+   where m.organization_id = demo and m.name = s.model;
+
+  -- Redmi 14C 4/128 is cheaper at Deira (branch price).
+  insert into public.branch_prices (organization_id, branch_id, variant_id, price)
+  select demo, b.id, pv.id, 299
+  from public.branches b join public.product_variants pv on pv.organization_id = demo and pv.sku = 'RM-14C-4-128-BLK'
+  where b.organization_id = demo and b.code = 'DXB-01';
+
+  -- Opening stock for the budget phones at Deira: 6 Redmi A3 (quantity) and 2 Galaxy A05 (per device, dual SIM).
+  insert into public.branch_inventory (organization_id, branch_id, variant_id, on_hand)
+  select demo, b.id, pv.id, st.qty
+  from (values ('RM-A3-3-64-BLK', 6), ('SM-A055-4-64-BLK', 2)) as st(sku, qty)
+  join public.branches b on b.organization_id = demo and b.code = 'DXB-01'
+  join public.product_variants pv on pv.organization_id = demo and pv.sku = st.sku;
+  insert into public.inventory_costs (branch_inventory_id, organization_id, avg_unit_cost)
+  select bi.id, demo, 215 from public.branch_inventory bi join public.product_variants pv on pv.id = bi.variant_id
+  where pv.sku = 'RM-A3-3-64-BLK' and pv.organization_id = demo;
+  insert into public.inventory_movements (organization_id, branch_id, variant_id, movement_type, qty_delta, ref_type, ref_id, actor_id, reason)
+  select demo, bi.branch_id, bi.variant_id, 'OPENING', bi.on_hand, 'opening_balance', gen_random_uuid(),
+         (select id from public.profiles where email = 'owner@demo.test'), 'Demo opening stock'
+  from public.branch_inventory bi join public.product_variants pv on pv.id = bi.variant_id
+  where pv.sku = 'RM-A3-3-64-BLK' and pv.organization_id = demo;
+  with dev as (
+    insert into public.device_units (organization_id, variant_id, branch_id)
+    select demo, pv.id, b.id
+    from public.product_variants pv, public.branches b, generate_series(1, 2)
+    where pv.organization_id = demo and pv.sku = 'SM-A055-4-64-BLK' and b.organization_id = demo and b.code = 'DXB-01'
+    returning id, variant_id, branch_id
+  ), numbered as (select dev.*, row_number() over () as n from dev),
+  ids as (
+    insert into public.device_identifiers (organization_id, device_unit_id, type, value)
+    select demo, id, 'IMEI', tests.imei('35055555', lpad((n * 2 - k)::text, 6, '0'))
+    from numbered, (values (0), (1)) as dual(k)
+    returning device_unit_id
+  ), costs as (
+    insert into public.device_unit_costs (device_unit_id, organization_id, acquisition_cost)
+    select id, demo, 210 from numbered returning device_unit_id
+  )
+  insert into public.inventory_movements (organization_id, branch_id, variant_id, device_unit_id, movement_type, qty_delta, ref_type, ref_id, actor_id, reason)
+  select demo, branch_id, variant_id, id, 'OPENING', 1, 'opening_balance', gen_random_uuid(),
+         (select id from public.profiles where email = 'owner@demo.test'), 'Demo opening stock'
+  from numbered;
+
   -- Company 2 (same branch code on purpose: proves isolation) ------------------------------
   insert into public.organizations (id, name) values (second, 'Second Phones Trading');
   insert into public.branches (organization_id, code, name) values (second, 'DXB-01', 'Karama');

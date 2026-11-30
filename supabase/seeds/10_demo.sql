@@ -1,0 +1,94 @@
+-- Fictional demo data for LOCAL development and e2e tests only (never pushed to remote projects).
+-- All demo accounts share one password, defined once below and in tests/e2e/demo.ts.
+
+create or replace function pg_temp.demo_user(p_email text, p_full_name text, p_org uuid)
+returns uuid
+language plpgsql
+as $$
+declare
+  v_id uuid := gen_random_uuid();
+  v_password constant text := 'demo-retail-2026';
+begin
+  insert into auth.users (
+    id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+    confirmation_token, recovery_token, email_change_token_new, email_change
+  ) values (
+    v_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p_email,
+    extensions.crypt(v_password, extensions.gen_salt('bf')), now(),
+    jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
+                       'organization_id', p_org, 'full_name', p_full_name),
+    jsonb_build_object('full_name', p_full_name), now(), now(), '', '', '', ''
+  );
+  insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+  values (gen_random_uuid(), v_id, v_id::text,
+          jsonb_build_object('sub', v_id::text, 'email', p_email, 'email_verified', true),
+          'email', now(), now(), now());
+  return v_id;
+end;
+$$;
+
+create or replace function pg_temp.demo_assign(p_user uuid, p_role_name text, p_branch_codes text[])
+returns void
+language plpgsql
+as $$
+declare
+  v_org uuid := (select organization_id from public.profiles where id = p_user);
+begin
+  update public.profiles
+     set role_id = (select id from public.roles where organization_id = v_org and name = p_role_name)
+   where id = p_user;
+  insert into public.staff_branches (organization_id, user_id, branch_id)
+  select v_org, p_user, b.id from public.branches b where b.organization_id = v_org and b.code = any (p_branch_codes);
+end;
+$$;
+
+do $$
+declare
+  demo uuid := gen_random_uuid();
+  second uuid := gen_random_uuid();
+  samsung uuid := gen_random_uuid();
+  xiaomi uuid := gen_random_uuid();
+  apple uuid := gen_random_uuid();
+  a16 uuid := gen_random_uuid();
+  s24 uuid := gen_random_uuid();
+  redmi uuid := gen_random_uuid();
+  ip15 uuid := gen_random_uuid();
+begin
+  -- Company 1 -----------------------------------------------------------------------------
+  insert into public.organizations (id, name) values (demo, 'Demo Mobiles LLC');
+  insert into public.branches (organization_id, code, name) values
+    (demo, 'DXB-01', 'Deira'), (demo, 'DXB-02', 'Al Barsha'), (demo, 'SHJ-01', 'Sharjah');
+  perform app.create_default_roles(demo);
+
+  perform pg_temp.demo_assign(pg_temp.demo_user('owner@demo.test', 'Omar Owner', demo), 'Owner', '{}');
+  perform pg_temp.demo_assign(pg_temp.demo_user('area.dubai@demo.test', 'Aisha Area', demo), 'Area Manager', '{DXB-01,DXB-02}');
+  perform pg_temp.demo_assign(pg_temp.demo_user('manager.deira@demo.test', 'Mariam Manager', demo), 'Branch Manager', '{DXB-01}');
+  perform pg_temp.demo_assign(pg_temp.demo_user('sales.deira@demo.test', 'Sami Sales', demo), 'Salesperson', '{DXB-01}');
+  perform pg_temp.demo_assign(pg_temp.demo_user('clerk.barsha@demo.test', 'Karim Clerk', demo), 'Stock Clerk', '{DXB-02}');
+  perform pg_temp.demo_assign(pg_temp.demo_user('sales.sharjah@demo.test', 'Sara Sales', demo), 'Salesperson', '{SHJ-01}');
+  perform pg_temp.demo_user('new.hire@demo.test', 'Nadia New', demo);
+
+  insert into public.brands (id, organization_id, name) values
+    (samsung, demo, 'Samsung'), (xiaomi, demo, 'Xiaomi'), (apple, demo, 'Apple');
+  insert into public.product_models (id, organization_id, brand_id, name, release_year) values
+    (a16, demo, samsung, 'Galaxy A16', 2024),
+    (s24, demo, samsung, 'Galaxy S24', 2024),
+    (redmi, demo, xiaomi, 'Redmi 14C', 2024),
+    (ip15, demo, apple, 'iPhone 15', 2023);
+  insert into public.product_variants (organization_id, model_id, sku, ram_gb, storage_gb, color, tracking_method, default_price) values
+    (demo, a16, 'SM-A165-4-128-BLK', 4, 128, 'Black', 'SERIALIZED', 649),
+    (demo, a16, 'SM-A165-6-128-BLU', 6, 128, 'Light Blue', 'SERIALIZED', 729),
+    (demo, s24, 'SM-S921-8-256-GRY', 8, 256, 'Marble Grey', 'SERIALIZED', 2899),
+    (demo, redmi, 'RM-14C-4-128-BLK', 4, 128, 'Midnight Black', 'QUANTITY', 349),
+    (demo, redmi, 'RM-14C-8-256-GRN', 8, 256, 'Sage Green', 'QUANTITY', 449),
+    (demo, ip15, 'IP15-128-BLK', 6, 128, 'Black', 'SERIALIZED', 2999);
+
+  -- Company 2 (same branch code on purpose: proves isolation) ------------------------------
+  insert into public.organizations (id, name) values (second, 'Second Phones Trading');
+  insert into public.branches (organization_id, code, name) values (second, 'DXB-01', 'Karama');
+  perform app.create_default_roles(second);
+  perform pg_temp.demo_assign(pg_temp.demo_user('owner@second.test', 'Faisal Owner', second), 'Owner', '{}');
+  perform pg_temp.demo_assign(pg_temp.demo_user('sales@second.test', 'Huda Sales', second), 'Salesperson', '{DXB-01}');
+end;
+$$;

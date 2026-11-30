@@ -22,7 +22,7 @@ select is((select on_hand from public.branch_inventory where branch_id = tests.b
 select is(public.adjust_stock(tests.branch('A3'), 'aaaaaaaa-0000-0000-0000-00000000d002', 5, 'count correction', 'key-00000001'),
   (select id from t where name = 'adj1'), 'identical retry returns the same adjustment');
 select is((select on_hand from public.branch_inventory where branch_id = tests.branch('A3') and variant_id = 'aaaaaaaa-0000-0000-0000-00000000d002'), 15, 'retry does not change stock');
-select is((select count(*)::int from public.inventory_movements where movement_type = 'ADJUSTMENT'), 1, 'retry does not add a movement');
+select is((select count(*)::int from public.inventory_movements where movement_type = 'ADJUSTMENT' and organization_id = 'aaaaaaaa-0000-0000-0000-000000000000'), 1, 'retry does not add a movement');
 select throws_ok($$ select public.adjust_stock(tests.branch('A3'), 'aaaaaaaa-0000-0000-0000-00000000d002', 6, 'count correction', 'key-00000001') $$,
   'P0001', 'idempotency_key_reused', 'same key with different payload rejected');
 select throws_ok($$ select public.adjust_stock(tests.branch('A3'), 'aaaaaaaa-0000-0000-0000-00000000d002', -16, 'damaged', 'key-00000002') $$,
@@ -67,10 +67,10 @@ select throws_ok($$ select public.adjust_stock(tests.branch('A3'), 'aaaaaaaa-000
 
 -- Side effects and reconciliation -------------------------------------------------------------
 select tests.clear_authentication();
-select is((select count(*)::int from public.stock_adjustments), 2, 'two adjustments recorded');
-select is((select count(*)::int from public.audit_logs where action = 'adjust_stock'), 2, 'two audit rows');
+select is((select count(*)::int from public.stock_adjustments where organization_id = 'aaaaaaaa-0000-0000-0000-000000000000'), 2, 'two adjustments recorded');
+select is((select count(*)::int from public.audit_logs where action = 'adjust_stock' and organization_id = 'aaaaaaaa-0000-0000-0000-000000000000'), 2, 'two audit rows');
 select is((select count(*)::int from public.stock_adjustments where organization_id = 'bbbbbbbb-0000-0000-0000-000000000000'), 0, 'nothing written for company B');
-select is_empty($$ select * from app.inventory_reconciliation_issues() $$, 'balances reconcile with the ledger');
+select is_empty($$ select * from app.inventory_reconciliation_issues() r join public.branches b on b.id = r.branch_id where b.organization_id = 'aaaaaaaa-0000-0000-0000-000000000000' $$, 'balances reconcile with the ledger');
 
 select * from finish();
 rollback;

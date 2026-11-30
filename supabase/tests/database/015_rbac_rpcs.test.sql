@@ -166,7 +166,7 @@ select is((select role_id from public.profiles where email = 'salesB1@test.local
 
 -- Audit ------------------------------------------------------------------------------------
 -- Successful calls above: save_role x4 (Cashier, Role Admin, Viewer, Salesperson edit), assign_staff x6.
-select is((select count(*)::int from public.audit_logs where action in ('save_role','assign_staff','delete_role')), 10,
+select is((select count(*)::int from public.audit_logs where action in ('save_role','assign_staff','delete_role') and organization_id = 'aaaaaaaa-0000-0000-0000-000000000000'), 10,
   'each successful change wrote exactly one audit row');
 select is((select count(*)::int from public.audit_logs where organization_id = 'bbbbbbbb-0000-0000-0000-000000000000'), 0,
   'no audit rows for company B');

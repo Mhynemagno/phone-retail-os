@@ -14,7 +14,8 @@
     "db:reset": "supabase db reset",
     "test:db": "supabase test db",
     "test:int": "vitest run tests/db --passWithNoTests",
-    "db:types": "supabase gen types typescript --local > src/types/database.ts"
+    "db:types": "supabase gen types typescript --local > src/types/database.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

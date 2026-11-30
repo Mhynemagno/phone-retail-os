@@ -209,6 +209,8 @@ Key tables beyond the blueprint list:
 5. **Multi-branch**: reservations, transfer workflow, partial receipts, discrepancies. *Exit: §16 scenario 7.*
 6. **Management + rollout**: Business Central reports, company sign-up (`/signup`, `register_company`, creates the company + default roles + Owner), Excel import with opening balances, reconciliation checks, security tests, load test, outage procedure. *Exit: §16 scenario 8 + pilot sign-off.*
 7. **Subscriptions**: plans, billing, trial/expiry handling, plan limits (e.g. number of branches or staff) enforced server-side. *Exit: a new company can sign up, pay, and is blocked cleanly when its subscription lapses.*
+8. **Back office**: catalog management (models, SKUs, prices, branch prices, specs, archiving), company settings (VAT, payment methods and fees), device history, audit log viewer. *Exit: a shop can run its first week without SQL or Excel imports for day-to-day changes.* Plan: [phase-8-back-office](superpowers/plans/2026-11-30-phase-8-back-office.md).
+9. **Production go-live**: promote to production with approval, Supabase Pro and Vercel Pro, SMTP sender, sign-up captcha, error monitoring, restore drill, load test, first platform admin. *Exit: blueprint §16 scenario 8 and pilot sign-off on production.*
 
 ## Decision log
 
@@ -223,10 +225,10 @@ Key tables beyond the blueprint list:
 | A7 | Multi-company SaaS in one shared database per environment; tenant = `organizations` | Confirmed by owner 2026-11-30 |
 | A8 | Every user belongs to one company and has one role. Roles are per-company data (permissions + branch scope + max discount), editable by the company admin. Default roles: Owner, Area Manager, Branch Manager, Salesperson, Stock Clerk. Replaces the blueprint's fixed roles and `branch_memberships` | Confirmed by owner 2026-11-30 |
 | D1 | **Costing method for quantity stock**: weighted average assumed (blueprint leaves weighted average vs FIFO open) | Needs owner/accountant |
-| D2 | **Login method**: email + password. Company owners sign up their company themselves (Phase 6); employees are invited by their owner, no employee self-signup | Needs confirmation |
+| D2 | **Login method**: email + password. Company owners sign up their company themselves (Phase 6); employees are invited by their owner, no employee self-signup | Done (Phase 6b; email confirmation required) |
 | D4 | Cost visibility is the `costs.view` permission. Stock Clerks don't have it by default: they can type supplier costs into a receipt but can't browse costs, stock value or margins | Resolved by A8 |
 | D5 | Rounding: VAT computed per sale line, half-up to 2 dp, invoice total = sum of lines | Needs accountant |
-| D6 | **Subscriptions**: billing provider, plans and what each plan limits (branches, staff, features) | Needs owner (Phase 7) |
+| D6 | **Subscriptions**: manual invoicing first; Starter AED 199 (1 branch, 5 staff), Growth 499 (5/25), Business 999 (unlimited), excl. VAT; 14-day Growth trial; full block on lapse | Decided by owner 2026-11-30 (Phase 7) |
 | D7 | Regional managers are a several-branch role (Area Manager) assigned to chosen branches; no separate `areas` table | Resolved by A8 |
 | D8 | Default permission matrix and discount limits (20% / 15% / 5%) | Confirmed by owner 2026-11-30 |
 

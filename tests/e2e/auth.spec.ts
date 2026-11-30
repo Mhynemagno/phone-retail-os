@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { adminQuery, withUser } from "../db/client";
+import { adminQuery, pool, withUser } from "../db/client";
 import { login, resetDatabase } from "./demo";
 
 // This file changes seed data; restore it for the next spec file.
-test.afterAll(() => resetDatabase());
+test.afterAll(async () => {
+  await pool.end(); // close DB connections before the reset restarts Postgres
+  resetDatabase();
+});
 
 const NOT_FOUND = "We couldn't find that page";
 

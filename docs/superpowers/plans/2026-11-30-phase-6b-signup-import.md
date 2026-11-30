@@ -18,11 +18,15 @@
   - Until then the account belongs to no company and can see or do nothing.
 - **Company details:** the company name, owner name, first branch name and branch code travel in `user_metadata`. They are re-validated by `register_company`.
 - **Settings to change:** public sign-up must be enabled (local config, and the dashboard for each remote project). This reverses the runbook's earlier "invite only" setting.
+- **Email confirmation must stay on whenever sign-up is on** (review C1). Without it, anyone could sign up with a pending invitee's email and get into that account. Three things enforce this:
+  - a unit test on `supabase/config.jsonc`;
+  - `/signup` refuses to show its form when the auth server auto-confirms;
+  - `register_company` requires a confirmed email.
 - **Captcha** (Turnstile or hCaptcha) is recommended before public launch. It needs keys from the owner, so it's a follow-up, not part of this phase.
 
 ### Import
 - **Input:**
-  - `.xlsx` (first sheet) or `.csv`, header row first, at most 5,000 rows.
+  - `.xlsx` (first sheet) or `.csv`, header row first, at most 5,000 rows and 10 MB. Measured locally: 5,000 phones check in about 0.5 s and import in about 1.6 s, against the 8 s statement limit. The server-action body limit is 4 MB.
   - Parsing happens in the browser: `read-excel-file`, pinned exactly, or a small RFC 4180 CSV parser.
 - **Columns:**
 
@@ -42,6 +46,9 @@
 - **Column mapping:** columns are matched by header aliases, and the user can change the mapping before checking.
 - **Data rules:**
   - IMEIs must be unique within the file and against existing devices.
+  - A counted product's stock at a branch is either costed or not. Cost-less rows can't join costed stock (in the file or already on hand), and the reverse, so no unit ever silently takes another unit's cost.
+  - Re-importing the exact same file (same rows) is refused in the check, with the date and person of the earlier import.
+  - Archived products and products tracked without IMEIs are refused.
   - A missing IMEI or cost is never invented. A serialized row without an IMEI is an error; a row without a cost imports with no cost and is counted in the preview.
 - **Permissions, per row:**
   - `inventory.adjust` at that row's branch.

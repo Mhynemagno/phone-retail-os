@@ -3,6 +3,8 @@ select no_plan();
 select tests.rbac_fixture();
 select tests.create_user('founder@test.local'); -- signed up and confirmed, no company yet
 select tests.create_user('bad@test.local');
+update auth.users set email_confirmed_at = now() where email in ('founder@test.local', 'bad@test.local');
+select tests.create_user('unconfirmed@test.local');
 grant usage on schema tests to service_role;
 grant execute on all functions in schema tests to service_role;
 
@@ -27,6 +29,8 @@ select is(pg_temp.register('ownerA@test.local', 'Hijack Ltd', 'HJ-01'), 'aaaaaaa
   'an existing staff member keeps their company; nothing new is created');
 select throws_ok($$ select public.register_company(tests.user_id('nobody@test.local'), 'N', 'Ghost', 'G-1', 'Main') $$,
   'P0001', 'invalid_input', 'unknown user');
+select throws_ok($$ select pg_temp.register('unconfirmed@test.local', 'Sneaky Co', 'S-1') $$, 'P0001', 'invalid_input',
+  'no company until the email is confirmed');
 select throws_ok($$ select pg_temp.register('bad@test.local', 'Bad Co', 'bad code!') $$, 'P0001', 'invalid_input', 'branch code checked');
 select throws_ok($$ select pg_temp.register('bad@test.local', '  ', 'B-1') $$, 'P0001', 'invalid_input', 'company name required');
 reset role;

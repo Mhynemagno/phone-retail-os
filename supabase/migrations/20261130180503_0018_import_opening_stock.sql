@@ -37,10 +37,14 @@ declare
   v_can_catalog boolean := app.has_permission_anywhere('catalog.manage');
   v_hash text;
   v_existing public.import_batches;
-  v_errors jsonb := '[]';
-  v_ok jsonb := '[]';
-  v_defs jsonb := '{}';   -- new SKU -> its definition (must agree across rows)
-  v_seen jsonb := '{}';   -- IMEIs already used in this file
+  v_errors jsonb[] := '{}';
+  v_ok jsonb[] := '{}';
+  v_mode boolean;
+  v_stock record;
+  v_constraint text;
+  v_branches jsonb := '{}'; -- branch code -> {id, ok}: looked up once per code, not once per row
+  v_bal_key text;
+  v_bal_qty int := 0;
   v_r jsonb;
   v_i bigint;
   v_line int;
@@ -97,22 +101,41 @@ begin
     end if;
   end if;
 
+  -- Per-call scratch: IMEIs used in this file, new SKU definitions, and whether each balance is costed.
+  create temp table if not exists import_seen (imei text primary key) on commit drop;
+  create temp table if not exists import_defs (sku text primary key, def jsonb not null) on commit drop;
+  create temp table if not exists import_cost (balance text primary key, costed boolean not null) on commit drop;
+  truncate pg_temp.import_seen, pg_temp.import_defs, pg_temp.import_cost;
+
+  -- The exact same file imported before (with another key, e.g. after reloading the page) would double stock.
+  select * into v_existing from public.import_batches where organization_id = v_org and payload_hash = v_hash order by created_at desc limit 1;
+  if found then
+    v_errors := array_append(v_errors, jsonb_build_object('line', 1, 'field', 'file', 'message',
+                  format('This exact file was already imported on %s by %s.',
+                         to_char(v_existing.created_at at time zone 'Asia/Dubai', 'DD Mon YYYY HH24:MI'),
+                         coalesce((select nullif(full_name, '') from public.profiles where id = v_existing.created_by), 'a colleague'))));
+  end if;
+
   -- Validate every row -------------------------------------------------------------------------------------------
   for v_r, v_i in select value, ordinality from jsonb_array_elements(p_rows) with ordinality loop
     if jsonb_typeof(v_r) <> 'object' then perform app.raise('invalid_input'); end if;
-    v_line := coalesce(nullif(app.try_numeric(v_r ->> 'line'), 0)::int, v_i::int + 1);
-    v_before := jsonb_array_length(v_errors);
+    v_line := case when app.try_numeric(v_r ->> 'line') between 1 and 1000000 then app.try_numeric(v_r ->> 'line')::int else v_i::int + 1 end;
+    v_before := cardinality(v_errors);
 
     -- Branch
     v_code := upper(trim(coalesce(v_r ->> 'branch_code', '')));
-    v_branch := null;
-    select id into v_branch from public.branches where organization_id = v_org and upper(code) = v_code and is_active;
+    if v_code <> '' and not v_branches ? v_code then
+      select id into v_branch from public.branches where organization_id = v_org and upper(code) = v_code and is_active;
+      v_branches := v_branches || jsonb_build_object(v_code, jsonb_build_object('id', v_branch,
+                                   'ok', v_branch is not null and app.has_permission(v_branch, 'inventory.adjust')));
+    end if;
+    v_branch := (v_branches -> v_code ->> 'id')::uuid;
     if v_code = '' then
-      v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'branch_code', 'message', 'Enter a branch code.');
+      v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'branch_code', 'message', 'Enter a branch code.'));
     elsif v_branch is null then
-      v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'branch_code', 'message', 'No branch has this code.');
-    elsif not app.has_permission(v_branch, 'inventory.adjust') then
-      v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'branch_code', 'message', 'You can''t add stock at this branch.');
+      v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'branch_code', 'message', 'No branch has this code.'));
+    elsif not (v_branches -> v_code ->> 'ok')::boolean then
+      v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'branch_code', 'message', 'You can''t add stock at this branch.'));
     end if;
 
     -- Product
@@ -121,60 +144,62 @@ begin
     v_tr_in := case v_tr_raw when '' then null when 'serialized' then 'SERIALIZED' when 'serialised' then 'SERIALIZED'
                               when 'quantity' then 'QUANTITY' when 'qty' then 'QUANTITY' end;
     if v_tr_raw <> '' and v_tr_in is null then
-      v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'tracking', 'message', 'Use serialized or quantity.');
+      v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'tracking', 'message', 'Use serialized or quantity.'));
     end if;
-    v_var_id := null; v_tracking := null; v_imei_count := null;
-    select id, tracking_method::text, imei_count into v_var_id, v_tracking, v_imei_count
+    v_var_id := null; v_tracking := null; v_imei_count := null; v_mode := null;
+    select id, tracking_method::text, imei_count, is_active into v_var_id, v_tracking, v_imei_count, v_mode
       from public.product_variants where organization_id = v_org and sku = v_sku;
     v_new := v_var_id is null;
     if v_sku !~ '^\S{1,64}$' then
-      v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'sku', 'message', 'Enter a SKU (no spaces, up to 64 characters).');
+      v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'sku', 'message', 'Enter a SKU (no spaces, up to 64 characters).'));
+    elsif not v_new and not v_mode then
+      v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'sku', 'message', 'This product is archived: reactivate it before adding stock.'));
+      v_tracking := null;
     elsif not v_new then
       if v_tr_in is not null and v_tr_in <> v_tracking then
-        v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'tracking', 'message',
-                      format('This SKU is already tracked by %s.', lower(v_tracking)));
+        v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'tracking', 'message',
+                      format('This SKU is already tracked by %s.', lower(v_tracking))));
       end if;
     else
       v_brand := nullif(trim(v_r ->> 'brand'), '');
       v_model := nullif(trim(v_r ->> 'model'), '');
       v_price := app.try_numeric(v_r ->> 'price');
       if v_brand is null and v_model is null and v_tr_raw = '' and nullif(trim(v_r ->> 'price'), '') is null then
-        v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'sku', 'message',
-                      'Unknown SKU. To add a new product, fill in brand, model, tracking and price.');
+        v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'sku', 'message',
+                      'Unknown SKU. To add a new product, fill in brand, model, tracking and price.'));
       else
         if v_brand is null or length(v_brand) > 80 then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'brand', 'message', 'Enter the brand (up to 80 characters).');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'brand', 'message', 'Enter the brand (up to 80 characters).'));
         end if;
         if v_model is null or length(v_model) > 120 then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'model', 'message', 'Enter the model (up to 120 characters).');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'model', 'message', 'Enter the model (up to 120 characters).'));
         end if;
         if v_tr_raw = '' then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'tracking', 'message', 'Enter serialized or quantity.');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'tracking', 'message', 'Enter serialized or quantity.'));
         end if;
         if v_price is null or v_price < 0 or v_price > 10000000 then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'price', 'message', 'Enter a selling price.');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'price', 'message', 'Enter a selling price.'));
         end if;
         v_ram := app.try_numeric(v_r ->> 'ram_gb');
         if nullif(trim(v_r ->> 'ram_gb'), '') is not null and (v_ram is null or v_ram <> trunc(v_ram) or v_ram not between 1 and 1024) then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'ram_gb', 'message', 'Enter RAM in whole GB, or leave it blank.');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'ram_gb', 'message', 'Enter RAM in whole GB, or leave it blank.'));
         end if;
         v_storage := app.try_numeric(v_r ->> 'storage_gb');
         if nullif(trim(v_r ->> 'storage_gb'), '') is not null and (v_storage is null or v_storage <> trunc(v_storage) or v_storage not between 1 and 16384) then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'storage_gb', 'message', 'Enter storage in whole GB, or leave it blank.');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'storage_gb', 'message', 'Enter storage in whole GB, or leave it blank.'));
         end if;
         if not v_can_catalog then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'sku', 'message',
-                        'Only someone who can manage the catalog can add new products.');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'sku', 'message',
+                        'Only someone who can manage the catalog can add new products.'));
         end if;
         v_tracking := v_tr_in;
         v_imei_count := case when nullif(trim(v_r ->> 'imei2'), '') is not null then 2 else 1 end;
         v_def := jsonb_build_object('brand', v_brand, 'model', v_model, 'tracking', v_tracking, 'price', round(v_price, 2),
-                                    'ram_gb', v_ram, 'storage_gb', v_storage, 'color', nullif(trim(v_r ->> 'color'), ''),
+                                    'ram_gb', v_ram::int, 'storage_gb', v_storage::int, 'color', nullif(trim(v_r ->> 'color'), ''),
                                     'imei_count', case when v_tracking = 'SERIALIZED' then v_imei_count else 0 end);
-        if v_defs ? v_sku and v_defs -> v_sku <> v_def then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'sku', 'message', 'This new SKU is described differently on an earlier row.');
-        elsif not v_defs ? v_sku then
-          v_defs := v_defs || jsonb_build_object(v_sku, v_def);
+        insert into pg_temp.import_defs values (v_sku, v_def) on conflict (sku) do nothing;
+        if (select def from pg_temp.import_defs where sku = v_sku) <> v_def then
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'sku', 'message', 'This new SKU is described differently on an earlier row.'));
         end if;
       end if;
     end if;
@@ -183,56 +208,74 @@ begin
     v_qty_raw := nullif(trim(v_r ->> 'quantity'), '');
     v_qty := app.try_numeric(v_qty_raw);
     v_imeis := '{}';
-    if v_tracking = 'SERIALIZED' then
+    if v_tracking = 'SERIALIZED' and v_imei_count = 0 then
+      v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'imei', 'message',
+                    'This product is tracked without IMEIs: add it by receiving instead.'));
+    elsif v_tracking = 'SERIALIZED' then
       if v_qty_raw is not null and v_qty is distinct from 1 then
-        v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'quantity', 'message', 'Each phone is its own row: leave quantity blank or 1.');
+        v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'quantity', 'message', 'Each phone is its own row: leave quantity blank or 1.'));
       end if;
       v_qty := 1;
       foreach v_field in array array['imei', 'imei2'] loop
         v_raw := nullif(trim(v_r ->> v_field), '');
         if v_raw is null then
           if v_field = 'imei' then
-            v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'imei', 'message', 'Phones need their IMEI.');
+            v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'imei', 'message', 'Phones need their IMEI.'));
           end if;
           continue;
         end if;
         v_norm := regexp_replace(v_raw, '[\s-]', '', 'g');
         if v_raw ~* 'e\+' then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', v_field, 'message',
-                        'Excel turned this IMEI into a number. Format the column as Text and export again.');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', v_field, 'message',
+                        'Excel turned this IMEI into a number. Format the column as Text and export again.'));
         elsif not app.imei_valid(v_norm) then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', v_field, 'message', 'Not a valid IMEI (15 digits).');
-        elsif v_seen ? v_norm then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', v_field, 'message', 'This IMEI is on an earlier row.');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', v_field, 'message', 'Not a valid IMEI (15 digits).'));
+        elsif exists (select 1 from pg_temp.import_seen where imei = v_norm) then
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', v_field, 'message', 'This IMEI is on an earlier row.'));
         elsif exists (select 1 from public.device_identifiers where organization_id = v_org and type = 'IMEI' and value = v_norm) then
-          v_errors := v_errors || jsonb_build_object('line', v_line, 'field', v_field, 'message', 'This IMEI is already in stock.');
+          v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', v_field, 'message', 'This IMEI is already in stock.'));
         else
-          v_seen := v_seen || jsonb_build_object(v_norm, true);
+          insert into pg_temp.import_seen values (v_norm);
           v_imeis := v_imeis || jsonb_build_object(v_field, v_norm);
         end if;
       end loop;
       if not v_new and v_imei_count = 2 and nullif(trim(v_r ->> 'imei2'), '') is null then
-        v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'imei2', 'message', 'This model has two IMEIs: add imei2.');
+        v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'imei2', 'message', 'This model has two IMEIs: add imei2.'));
       elsif not v_new and v_imei_count <> 2 and nullif(trim(v_r ->> 'imei2'), '') is not null then
-        v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'imei2', 'message', 'This model has one IMEI: leave imei2 blank.');
+        v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'imei2', 'message', 'This model has one IMEI: leave imei2 blank.'));
       end if;
     elsif v_tracking = 'QUANTITY' then
       if v_qty is null or v_qty <> trunc(v_qty) or v_qty not between 1 and 100000 then
-        v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'quantity', 'message', 'Enter a whole number from 1 to 100,000.');
+        v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'quantity', 'message', 'Enter a whole number from 1 to 100,000.'));
       end if;
       if nullif(trim(coalesce(v_r ->> 'imei', '') || coalesce(v_r ->> 'imei2', '')), '') is not null then
-        v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'imei', 'message', 'This product is counted, not tracked by IMEI: leave IMEI blank.');
+        v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'imei', 'message', 'This product is counted, not tracked by IMEI: leave IMEI blank.'));
       end if;
     end if;
     v_cost_raw := nullif(trim(v_r ->> 'unit_cost'), '');
     v_cost := app.try_numeric(v_cost_raw);
     if v_cost_raw is not null and (v_cost is null or v_cost < 0 or v_cost > 10000000) then
-      v_errors := v_errors || jsonb_build_object('line', v_line, 'field', 'unit_cost', 'message', 'Enter a cost of 0 or more, or leave it blank.');
+      v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'unit_cost', 'message', 'Enter a cost of 0 or more, or leave it blank.'));
     end if;
 
-    if jsonb_array_length(v_errors) = v_before then
-      v_ok := v_ok || jsonb_build_object('line', v_line, 'branch_id', v_branch, 'sku', v_sku, 'variant_id', v_var_id, 'tracking', v_tracking,
-                                         'qty', v_qty::int, 'cost', round(v_cost, 4), 'imei', v_imeis ->> 'imei', 'imei2', v_imeis ->> 'imei2');
+    -- A counted product's balance is either costed or not: cost-less units never silently take others' cost.
+    if cardinality(v_errors) = v_before and v_tracking = 'QUANTITY' then
+      select bi.on_hand, ic.avg_unit_cost into v_stock from public.branch_inventory bi
+        left join public.inventory_costs ic on ic.branch_inventory_id = bi.id
+       where bi.branch_id = v_branch and bi.variant_id = v_var_id;
+      insert into pg_temp.import_cost
+      values (v_branch || ':' || v_sku, case when coalesce(v_stock.on_hand, 0) > 0 then v_stock.avg_unit_cost is not null else v_cost is not null end)
+      on conflict (balance) do nothing;
+      if (select costed from pg_temp.import_cost where balance = v_branch || ':' || v_sku) <> (v_cost is not null) then
+        v_errors := array_append(v_errors, jsonb_build_object('line', v_line, 'field', 'unit_cost', 'message',
+                      case when v_cost is null then 'Other units of this product at this branch have a cost: enter this row''s unit cost.'
+                           else 'Other units of this product at this branch have no cost: leave it blank on every row, or cost every row.' end));
+      end if;
+    end if;
+
+    if cardinality(v_errors) = v_before then
+      v_ok := array_append(v_ok, jsonb_build_object('line', v_line, 'branch_id', v_branch, 'sku', v_sku, 'variant_id', v_var_id, 'tracking', v_tracking,
+                                         'qty', v_qty::int, 'cost', round(v_cost, 4), 'imei', v_imeis ->> 'imei', 'imei2', v_imeis ->> 'imei2'));
       v_units := v_units + v_qty::int;
       v_devices := v_devices + case when v_tracking = 'SERIALIZED' then 1 else 0 end;
       v_no_cost := v_no_cost + case when v_cost is null then 1 else 0 end;
@@ -243,16 +286,16 @@ begin
 
   v_report := jsonb_build_object(
     'row_count', jsonb_array_length(p_rows),
-    'error_count', jsonb_array_length(v_errors),
-    'errors', (select coalesce(jsonb_agg(e), '[]') from (select e from jsonb_array_elements(v_errors) e limit 1000) x),
-    'new_skus', (select count(distinct o ->> 'sku') from jsonb_array_elements(v_ok) o where o ->> 'variant_id' is null),
+    'error_count', cardinality(v_errors),
+    'errors', (select coalesce(jsonb_agg(e), '[]') from (select e from unnest(v_errors) e limit 1000) x),
+    'new_skus', (select count(distinct o ->> 'sku') from unnest(v_ok) o where o ->> 'variant_id' is null),
     'units', v_units, 'devices', v_devices, 'without_cost', v_no_cost, 'adds_to_existing', v_adds,
     'committed', false, 'batch_id', null);
-  if not p_commit or jsonb_array_length(v_errors) > 0 then return v_report; end if;
+  if not p_commit or cardinality(v_errors) > 0 then return v_report; end if;
 
   -- Commit: new products first, then one opening movement per row (per phone) ---------------------------------------
-  for v_sku, v_def in select key, value from jsonb_each(v_defs)
-                      where key in (select o ->> 'sku' from jsonb_array_elements(v_ok) o where o ->> 'variant_id' is null) loop
+  for v_sku, v_def in select d.sku, d.def from pg_temp.import_defs d
+                      where d.sku in (select o ->> 'sku' from unnest(v_ok) o where o ->> 'variant_id' is null) order by d.sku loop
     select id into v_brand_id from public.brands where organization_id = v_org and lower(name) = lower(v_def ->> 'brand');
     if v_brand_id is null then
       insert into public.brands (organization_id, name) values (v_org, v_def ->> 'brand') returning id into v_brand_id;
@@ -270,9 +313,17 @@ begin
     v_brand_id := null; v_model_id := null;
   end loop;
 
-  for v_r in select value from jsonb_array_elements(v_ok) loop
+  -- Lock balances in a fixed order (branch, SKU) so two imports can't deadlock each other.
+  for v_r in select o from unnest(v_ok) o order by o ->> 'branch_id', o ->> 'sku', (o ->> 'line')::int loop
     v_var_id := coalesce((v_r ->> 'variant_id')::uuid, (v_variants ->> (v_r ->> 'sku'))::uuid);
-    v_inv := app.lock_balance(v_org, (v_r ->> 'branch_id')::uuid, v_var_id);
+    if v_bal_key is distinct from (v_r ->> 'branch_id') || ':' || v_var_id then
+      if v_bal_key is not null then
+        update public.branch_inventory set on_hand = on_hand + v_bal_qty, updated_at = now() where id = v_inv.id;
+      end if;
+      v_bal_key := (v_r ->> 'branch_id') || ':' || v_var_id;
+      v_bal_qty := 0;
+      v_inv := app.lock_balance(v_org, (v_r ->> 'branch_id')::uuid, v_var_id);
+    end if;
     v_cost := (v_r ->> 'cost')::numeric;
     v_qty := (v_r ->> 'qty')::int;
     v_device := null;
@@ -287,15 +338,16 @@ begin
       -- Weighted average, as receiving does; unknown prior cost counts as this row's cost.
       select avg_unit_cost into v_avg from public.inventory_costs where branch_inventory_id = v_inv.id;
       insert into public.inventory_costs (branch_inventory_id, organization_id, avg_unit_cost)
-      values (v_inv.id, v_org, round((v_inv.on_hand * coalesce(v_avg, v_cost) + v_qty * v_cost) / (v_inv.on_hand + v_qty), 4))
+      values (v_inv.id, v_org, round(((v_inv.on_hand + v_bal_qty) * coalesce(v_avg, v_cost) + v_qty * v_cost) / (v_inv.on_hand + v_bal_qty + v_qty), 4))
       on conflict (branch_inventory_id) do update set avg_unit_cost = excluded.avg_unit_cost, updated_at = now();
     end if;
-    update public.branch_inventory set on_hand = on_hand + v_qty, updated_at = now() where id = v_inv.id;
+    v_bal_qty := v_bal_qty + v_qty::int;
     insert into public.inventory_movements (organization_id, branch_id, variant_id, device_unit_id, movement_type, qty_delta, ref_type, ref_id, actor_id, reason)
     values (v_org, v_inv.branch_id, v_var_id, v_device, 'OPENING', v_qty, 'import', v_batch, auth.uid(),
             left(format('Opening stock import: %s, row %s', p_file_name, v_r ->> 'line'), 500));
   end loop;
 
+  update public.branch_inventory set on_hand = on_hand + v_bal_qty, updated_at = now() where id = v_inv.id; -- last group
   v_report := v_report || jsonb_build_object('committed', true, 'batch_id', v_batch);
   insert into public.import_batches (id, organization_id, idempotency_key, payload_hash, file_name, row_count, report, created_by)
   values (v_batch, v_org, p_idempotency_key, v_hash, p_file_name, jsonb_array_length(p_rows), v_report, auth.uid());
@@ -303,7 +355,10 @@ begin
   values (v_org, auth.uid(), 'import_opening_stock', 'import_batch', v_batch, v_report - 'errors' || jsonb_build_object('file_name', p_file_name));
   return v_report;
 exception
-  when unique_violation then perform app.raise('duplicate_identifier'); -- an IMEI added by someone else meanwhile
+  when unique_violation then
+    get stacked diagnostics v_constraint = constraint_name;
+    if v_constraint like 'device_identifiers%' then perform app.raise('duplicate_identifier'); end if; -- IMEI added meanwhile
+    raise;
 end;
 $$;
 grant execute on function public.import_opening_stock(jsonb, boolean, text, text) to authenticated;

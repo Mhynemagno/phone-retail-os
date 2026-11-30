@@ -6,7 +6,19 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { CsvButton } from "@/domains/reporting/csv-button";
 import { importStockAction, type ImportReport } from "./actions";
-import { type Field, FIELD_LABELS, FIELDS, guessMapping, MAX_ROWS, parseCsv, TEMPLATE_HEADERS, TEMPLATE_ROWS, toRows } from "./columns";
+import {
+  type Field,
+  FIELD_LABELS,
+  FIELDS,
+  guessMapping,
+  MAX_FILE_BYTES,
+  MAX_PAYLOAD_BYTES,
+  MAX_ROWS,
+  parseCsv,
+  TEMPLATE_HEADERS,
+  TEMPLATE_ROWS,
+  toRows,
+} from "./columns";
 
 type Parsed = { fileName: string; data: unknown[][] };
 
@@ -34,6 +46,7 @@ export function ImportWizard() {
     setReport(null);
     setError(null);
     if (!file) return;
+    if (file.size > MAX_FILE_BYTES) return setError("That file is over 10 MB. Split it, or remove extra sheets and columns.");
     try {
       const data = await readFile(file);
       if (data.length < 2) return setError("The file needs a header row and at least one row of stock.");
@@ -49,10 +62,12 @@ export function ImportWizard() {
   async function run(commit: boolean) {
     if (!parsed) return;
     if (!mapping.includes("branch_code") || !mapping.includes("sku")) return setError("Choose which columns hold the branch code and the SKU.");
+    const rows = toRows(parsed.data, mapping);
+    if (new Blob([JSON.stringify(rows)]).size > MAX_PAYLOAD_BYTES) return setError("This file is too large to send in one go. Split it into smaller files.");
     setBusy(true);
     setError(null);
     try {
-      const res = await importStockAction(toRows(parsed.data, mapping), commit, parsed.fileName, key);
+      const res = await importStockAction(rows, commit, parsed.fileName, key);
       if (!res.ok) setError(res.error);
       else setReport(res.report);
     } catch {
@@ -153,7 +168,7 @@ export function ImportWizard() {
                   {report.errors.map((e, i) => (
                     <tr key={i} className="border-t">
                       <td className="py-1 tabular-nums">{e.line}</td>
-                      <td>{FIELD_LABELS[e.field as Field] ?? e.field}</td>
+                      <td>{e.field === "file" ? "File" : (FIELD_LABELS[e.field as Field] ?? e.field)}</td>
                       <td>{e.message}</td>
                     </tr>
                   ))}

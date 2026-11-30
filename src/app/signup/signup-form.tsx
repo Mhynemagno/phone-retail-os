@@ -57,7 +57,7 @@ export function SignupForm() {
             type={f.type ?? "text"}
             autoComplete={f.autoComplete}
             aria-invalid={!!errors[f.name]}
-            aria-describedby={f.hint ? `${f.name}-hint` : undefined}
+            aria-describedby={[f.hint && `${f.name}-hint`, errors[f.name] && `${f.name}-error`].filter(Boolean).join(" ") || undefined}
             {...form.register(f.name)}
           />
           {f.hint && (
@@ -65,7 +65,11 @@ export function SignupForm() {
               {f.hint}
             </p>
           )}
-          {errors[f.name] && <p className="text-sm text-destructive">{errors[f.name]?.message}</p>}
+          {errors[f.name] && (
+            <p id={`${f.name}-error`} className="text-sm text-destructive">
+              {errors[f.name]?.message}
+            </p>
+          )}
         </div>
       ))}
       {error && (

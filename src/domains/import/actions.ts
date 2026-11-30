@@ -19,7 +19,7 @@ export type ImportReport = {
   batch_id: string | null;
 };
 
-const row = z.object({ line: z.number().int().positive(), ...Object.fromEntries(FIELDS.map((f) => [f, z.string().max(200).optional()])) });
+const row = z.object({ line: z.number().int().min(1).max(1_000_000), ...Object.fromEntries(FIELDS.map((f) => [f, z.string().max(500).optional()])) });
 const input = z.object({
   rows: z.array(row).min(1).max(MAX_ROWS),
   commit: z.boolean(),
@@ -35,7 +35,10 @@ export async function importStockAction(
   key: string,
 ): Promise<{ ok: true; report: ImportReport } | { ok: false; error: string }> {
   const parsed = input.safeParse({ rows, commit, fileName, key });
-  if (!parsed.success) return { ok: false, error: "The file has no rows, or more than 5,000." };
+  if (!parsed.success) {
+    const tooLong = parsed.error.issues.some((i) => i.code === "too_big" && i.path.length === 3);
+    return { ok: false, error: tooLong ? "A cell is longer than 500 characters. Check the column mapping." : "The file has no rows, or more than 5,000." };
+  }
   const ctx = await getSessionContext();
   if (!ctx?.permissions.includes("inventory.adjust")) return { ok: false, error: toRpcError({ message: "forbidden" }).message };
   const supabase = await createClient();

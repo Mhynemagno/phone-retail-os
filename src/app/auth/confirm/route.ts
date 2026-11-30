@@ -14,7 +14,10 @@ export async function GET(request: NextRequest) {
   if (tokenHash && (type === "email" || type === "signup")) {
     const supabase = await createClient();
     const { error } = await supabase.auth.verifyOtp({ type: "email", token_hash: tokenHash });
-    if (!error && !(await finishRegistration())) return NextResponse.redirect(new URL("/select-branch", request.url));
+    if (!error) {
+      const failed = await finishRegistration();
+      return NextResponse.redirect(new URL(failed ? "/login?error=setup" : "/select-branch", request.url));
+    }
   }
   return NextResponse.redirect(new URL("/login?error=invite", request.url));
 }

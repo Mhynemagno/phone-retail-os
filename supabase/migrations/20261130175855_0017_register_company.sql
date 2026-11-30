@@ -11,7 +11,8 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('register_company:' || coalesce(p_user_id::text, ''), 0));
   select organization_id into v_org from public.profiles where id = p_user_id;
   if found then return v_org; end if;
-  select email into v_email from auth.users where id = p_user_id;
+  -- Only a confirmed email may own a new company (defence in depth: the server also checks before calling).
+  select email into v_email from auth.users where id = p_user_id and email_confirmed_at is not null;
   if v_email is null
      or length(trim(coalesce(p_company, ''))) not between 2 and 120
      or length(trim(coalesce(p_full_name, ''))) not between 1 and 120

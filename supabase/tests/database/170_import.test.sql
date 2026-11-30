@@ -95,10 +95,35 @@ select throws_ok($$ select public.import_opening_stock((select jsonb_agg(jsonb_b
                     from generate_series(1, 5001) g), false, 'x.csv', null) $$, 'P0001', 'invalid_input', 'over 5,000 rows');
 select throws_ok($$ select public.import_opening_stock(pg_temp.good(), true, 'x.csv', 'short') $$, 'P0001', 'invalid_input', 'commit needs a proper key');
 
+-- Review fixes ----------------------------------------------------------------------------------------------------
+select tests.authenticate_as(tests.user_id('mgrA1@test.local'));
+select is((public.import_opening_stock('[{"line":2,"branch_code":"A2","sku":"QTY","quantity":"1"}]'::jsonb, false, 'x.csv', null) -> 'errors' -> 0 ->> 'field'),
+  'branch_code', 'sanity: A2 still refused for this manager');
+select is((public.import_opening_stock(jsonb_build_array(jsonb_build_object('line', 2, 'branch_code', 'A1', 'sku', 'NEW-RAM', 'brand', 'B', 'model', 'Ram',
+  'tracking', 'quantity', 'price', '10', 'quantity', '1', 'unit_cost', '5', 'ram_gb', '4.0', 'storage_gb', '128.0')), true, 'ram.csv', 'imp-ram-0001') ->> 'committed'),
+  'true', 'a decimal-looking RAM that passed the check also imports');
+select set_eq($$ select pg_temp.errs(public.import_opening_stock(jsonb_build_array(
+    jsonb_build_object('line', 2, 'branch_code', 'A1', 'sku', 'NEW-MIX', 'brand', 'B', 'model', 'Mix', 'tracking', 'quantity', 'price', '10', 'quantity', '5', 'unit_cost', '100'),
+    jsonb_build_object('line', 3, 'branch_code', 'A1', 'sku', 'NEW-MIX', 'brand', 'B', 'model', 'Mix', 'tracking', 'quantity', 'price', '10', 'quantity', '10'),
+    jsonb_build_object('line', 4, 'branch_code', 'A1', 'sku', 'QTY', 'quantity', '1')), false, 'x.csv', null)) $$,
+  array['3:unit_cost', '4:unit_cost'], 'cost-less units never take on other units'' cost (in the file, or the stock already there)');
+select is((public.import_opening_stock(pg_temp.good(), false, 'again.csv', null) -> 'errors' -> 0 ->> 'field'), 'file',
+  'the exact same file again is caught before it doubles stock');
+select tests.clear_authentication();
+update public.product_variants set imei_count = 0 where sku = 'SER';
+insert into public.product_variants (organization_id, model_id, sku, tracking_method, default_price, is_active)
+values ('aaaaaaaa-0000-0000-0000-000000000000', 'aaaaaaaa-0000-0000-0000-00000000c002', 'OLD', 'QUANTITY', 1, false);
+select tests.authenticate_as(tests.user_id('mgrA1@test.local'));
+select set_eq($$ select pg_temp.errs(public.import_opening_stock(jsonb_build_array(
+    jsonb_build_object('line', 2, 'branch_code', 'A1', 'sku', 'SER', 'imei', tests.imei('35222222', '000099')),
+    jsonb_build_object('line', 3, 'branch_code', 'A1', 'sku', 'OLD', 'quantity', '1')), false, 'x.csv', null)) $$,
+  array['2:imei', '3:sku'], 'products without IMEIs, and archived products, are refused');
+select tests.clear_authentication();
+
 -- Permissions -------------------------------------------------------------------------------------------------------
 select tests.authenticate_as(tests.user_id('clerkA3@test.local'));
 select set_eq($$ select pg_temp.errs(public.import_opening_stock(jsonb_build_array(
-    jsonb_build_object('line', 2, 'branch_code', 'A3', 'sku', 'QTY', 'quantity', '1'),
+    jsonb_build_object('line', 2, 'branch_code', 'A3', 'sku', 'QTY', 'quantity', '1', 'unit_cost', '210'),
     jsonb_build_object('line', 3, 'branch_code', 'A3', 'sku', 'NEW-Y', 'brand', 'B', 'model', 'Y', 'tracking', 'quantity', 'price', '1', 'quantity', '1')),
     false, 'x.csv', null)) $$, array['3:sku'], 'a stock clerk can add stock but not create products');
 select tests.authenticate_as(tests.user_id('salesA1@test.local'));

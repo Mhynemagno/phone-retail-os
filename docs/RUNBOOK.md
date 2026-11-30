@@ -64,6 +64,10 @@ that fixes or reverts it (roll forward), test it locally, and promote it the sam
 Local settings live in `supabase/config.jsonc`; remote projects need the equivalent by hand:
 
 - **Authentication → Sign In / Providers:** **enable** "Allow new users to sign up" and keep **"Confirm email" on**.
+  **Never turn "Confirm email" off while sign-up is on:** anyone could then sign up with a pending invitee's email
+  and walk into that account. `/signup` refuses to show its form if it detects this, but the hole is in the auth
+  server, not the app. (Check: `curl https://<ref>.supabase.co/auth/v1/settings -H "apikey: <publishable key>"` must
+  show `"mailer_autoconfirm":false`.)
   Company owners sign up at `/signup`; their company is only created after they confirm their email, and an
   unconfirmed or company-less account can see and do nothing. Staff still join by invite. (Before public launch,
   also turn on **Attack Protection → CAPTCHA** with Turnstile or hCaptcha keys, and add the widget to `/signup`.)
@@ -101,7 +105,8 @@ If the app or Supabase is unreachable, keep selling on paper and enter everythin
 4. No returns or voids during the outage: note the request and ask the customer to come back.
 
 **After service is back (manager, same day):**
-1. Enter each logged sale in the POS in time order, with the same payment references. Add the outage note to the
+1. Each cashier signs in and enters **their own** logged sales in the POS in time order, with the same payment
+   references (a sale is credited to whoever enters it, so this keeps staff sales right). Add the outage note to the
    customer name field, e.g. `Outage 14:20`. If a phone shows as not in stock, stop and investigate before continuing
    (it may have been sold twice).
 2. Process parked deliveries and transfers.

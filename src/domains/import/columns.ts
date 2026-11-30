@@ -22,7 +22,9 @@ export const FIELD_LABELS: Record<Field, string> = {
   imei2: "IMEI 2",
 };
 
-export const MAX_ROWS = 5000;
+export const MAX_ROWS = 5000; // measured locally: 5,000 phones check in ~0.5 s and import in ~1.6 s (limit 8 s)
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+export const MAX_PAYLOAD_BYTES = 3.5 * 1024 * 1024; // under the 4 MB server-action body limit (next.config.ts)
 
 const ALIASES: Record<Field, string[]> = {
   branch_code: ["branch code", "branch", "store", "location", "shop"],

@@ -10,7 +10,22 @@ async function RedirectIfSignedIn() {
   return null;
 }
 
-export default function LoginPage() {
+const LINK_ERRORS: Record<string, string> = {
+  invite: "That link is invalid or has expired. Sign in, or ask for a new link.",
+  setup: "Your email is confirmed, but we couldn't finish setting up your company. Sign in to try again.",
+};
+
+async function LinkError({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
+  const { error } = await searchParams;
+  const message = typeof error === "string" ? LINK_ERRORS[error] : undefined;
+  return message ? (
+    <p role="alert" className="text-sm text-destructive">
+      {message}
+    </p>
+  ) : null;
+}
+
+export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="flex flex-1 items-center justify-center p-4">
       <Suspense fallback={null}>
@@ -22,6 +37,9 @@ export default function LoginPage() {
           <CardDescription>Mobile Retail OS</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
+          <Suspense fallback={null}>
+            <LinkError searchParams={searchParams} />
+          </Suspense>
           <LoginForm />
           <p className="text-sm text-muted-foreground">
             New retailer?{" "}

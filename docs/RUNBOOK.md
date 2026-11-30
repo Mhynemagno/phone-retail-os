@@ -49,10 +49,12 @@ Secrets: each GitHub environment holds `SUPABASE_DB_URL` (session-pooler connect
 1. `npx supabase migration new <name> </dev/null` (the command reads stdin, so give it `/dev/null`).
 2. Write SQL, add pgTAP tests, `npm run db:reset && npm run test:db`.
 3. `npm run db:types` and commit `src/types/database.ts` (CI fails if it's stale).
-4. Push to `dev`: the **Deploy database** workflow applies it to the dev project.
+4. Push to `dev`: the **Deploy database** workflow runs the DB tests on a fresh local stack, then applies the
+   migration to the dev project.
 5. Merge `dev` → `main`: the workflow waits for approval in the `production` environment, then applies it to prod.
 
 Never run `supabase db push` against a remote project from a laptop, and never use `--include-seed` remotely.
+Recommended: protect `main` on GitHub (require pull requests and the CI checks) so production only receives reviewed code.
 
 **A bad migration reached a remote project:** don't edit or delete the applied migration file. Write a new migration
 that fixes or reverts it (roll forward), test it locally, and promote it the same way.
@@ -64,8 +66,9 @@ Local settings live in `supabase/config.jsonc`; remote projects need the equival
 - **Authentication → Sign In / Providers:** disable "Allow new users to sign up" (staff join by invite only).
 - **Authentication → URL Configuration:** Site URL = the app URL for that environment; add redirect URLs
   `https://<app-domain>/**` (and `https://*-mhynemagno1.vercel.app/**` for dev previews).
-- **Authentication → Emails → Invite user:** use the body of `supabase/templates/invite.html` (it links to
-  `/auth/confirm` with a `token_hash`, which the app needs).
+- **Authentication → Emails → Invite user:** use the body of `supabase/templates/invite.html`. App invites link to
+  `/auth/confirm`; dashboard invites (no redirect URL) link to the Site URL root, which the app forwards to
+  `/auth/confirm`.
 - **Authentication → SMTP:** configure a real sender (e.g. Resend) before inviting real staff; the built-in sender is
   limited to a few emails per hour.
 

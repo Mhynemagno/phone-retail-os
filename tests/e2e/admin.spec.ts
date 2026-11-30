@@ -1,4 +1,6 @@
+import { execSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 import { DEMO_PASSWORD, login, resetDatabase } from "./demo";
 
 // This file changes seed data; restore it for the next spec file.
@@ -109,4 +111,62 @@ test("the owner limits the area manager to the first branch", async ({ page }) =
   await expect(page).toHaveURL(/\/b\/DXB-01$/);
   await page.goto("/b/DXB-02");
   await expect(page.getByText(NOT_FOUND)).toBeVisible();
+});
+
+async function mailsTo(email: string): Promise<Array<{ ID: string }>> {
+  const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`);
+  return (await res.json()).messages ?? [];
+}
+
+async function inviteLink(email: string, baseURL: string): Promise<string> {
+  const [latest] = await mailsTo(email);
+  const message = await (await fetch(`${MAILPIT}/api/v1/message/${latest.ID}`)).json();
+  const href = /href="([^"]+)"/.exec(message.HTML)![1].replaceAll("&amp;", "&");
+  const url = new URL(href);
+  return new URL(url.pathname + url.search, baseURL).toString(); // local site_url port differs from the test server
+}
+
+test("inviting an email that is pending in another company is refused and harms nobody", async ({ page }) => {
+  await fetch(`${MAILPIT}/api/v1/messages`, { method: "DELETE" }); // mail catcher survives DB resets
+  await login(page, "owner@second.test");
+  await page.goto("/settings/staff/invite");
+  await page.getByLabel("Full name").fill("Pending Person");
+  await page.getByLabel("Email").fill("pending@demo.test");
+  await page.getByRole("radio", { name: /^Salesperson/ }).click();
+  await page.getByRole("radio", { name: "Karama" }).click();
+  await page.getByRole("button", { name: "Send invite" }).click();
+  await expect(page).toHaveURL(/\/settings\/staff$/);
+  expect(await mailsTo("pending@demo.test")).toHaveLength(1);
+
+  await page.context().clearCookies();
+  await login(page, "manager.deira@demo.test");
+  await page.goto("/settings/staff/invite");
+  await page.getByLabel("Full name").fill("Pending Person");
+  await page.getByLabel("Email").fill("pending@demo.test");
+  await page.getByRole("radio", { name: /^Salesperson/ }).click();
+  await page.getByRole("radio", { name: "Deira" }).click();
+  await page.getByRole("button", { name: "Send invite" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  expect(await mailsTo("pending@demo.test")).toHaveLength(1); // no second email
+
+  await page.context().clearCookies();
+  await login(page, "owner@second.test");
+  await page.goto("/settings/staff");
+  const row = page.getByRole("row", { name: /Pending Person/ });
+  await expect(row).toContainText("Salesperson");
+  await expect(row).toContainText("Karama");
+});
+
+test("an owner invited from the Supabase dashboard can accept the invite", async ({ page, baseURL }) => {
+  const status = JSON.parse(execSync("npx supabase status -o json", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  const admin = createClient(status.API_URL, status.SECRET_KEY, { auth: { persistSession: false } });
+  // Dashboard invites carry no redirect URL.
+  const { error } = await admin.auth.admin.inviteUserByEmail("dashboard.owner@demo.test");
+  expect(error).toBeNull();
+
+  await page.goto(await inviteLink("dashboard.owner@demo.test", baseURL!));
+  await expect(page).toHaveURL(/\/account\/password/);
+  await page.getByLabel("New password").fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Save password" }).click();
+  await expect(page.getByText("You haven't been assigned to a branch yet.")).toBeVisible();
 });

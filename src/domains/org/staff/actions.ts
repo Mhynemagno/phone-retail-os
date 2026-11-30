@@ -31,33 +31,40 @@ export async function inviteStaffAction(input: InviteInput): Promise<ActionResul
   const h = await headers();
   const origin = h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
   const admin = createAdminClient();
+  const refused = { ok: false as const, error: "We couldn't invite that email. Check the address, or ask them to contact their company." };
 
-  const invited = await admin.auth.admin.inviteUserByEmail(v.email, {
+  // 1) Create a brand-new account in this company. This fails for ANY existing email (confirmed or pending),
+  //    so an invite can never take over or disturb someone else's account. (Generic error: don't reveal who exists.)
+  const created = await admin.auth.admin.createUser({
+    email: v.email,
+    email_confirm: false,
+    app_metadata: { organization_id: ctx.company.id, full_name: v.fullName },
+    user_metadata: { full_name: v.fullName },
+  });
+  if (created.error || !created.data.user) return refused;
+  const userId = created.data.user.id;
+
+  // 2) Role and branches go through assign_staff as the inviting user, so every safety rule applies.
+  const supabase = await createClient();
+  const assigned = await supabase.rpc("assign_staff", {
+    p_user_id: userId,
+    p_role_id: v.roleId,
+    p_branch_ids: v.branchIds,
+    p_is_active: true,
+  });
+  if (assigned.error) {
+    await admin.auth.admin.deleteUser(userId); // only ever the account this call just created
+    return { ok: false, error: toRpcError(assigned.error).message };
+  }
+
+  // 3) Only now send the email (re-invites the pending account we own).
+  const sent = await admin.auth.admin.inviteUserByEmail(v.email, {
     data: { full_name: v.fullName },
     redirectTo: `${origin}/auth/confirm`,
   });
-  if (invited.error || !invited.data.user) {
-    return { ok: false, error: "We couldn't invite that email. It may already have an account." };
-  }
-  const userId = invited.data.user.id;
-
-  // Joining the company is set server-side (app_metadata), which creates their profile; then the role and
-  // branches go through assign_staff as the inviting user so every safety rule applies.
-  const linked = await admin.auth.admin.updateUserById(userId, {
-    app_metadata: { organization_id: ctx.company.id, full_name: v.fullName },
-  });
-  const supabase = await createClient();
-  const assigned = linked.error
-    ? { error: linked.error }
-    : await supabase.rpc("assign_staff", {
-        p_user_id: userId,
-        p_role_id: v.roleId,
-        p_branch_ids: v.branchIds,
-        p_is_active: true,
-      });
-  if (assigned.error) {
+  if (sent.error || sent.data.user?.id !== userId) {
     await admin.auth.admin.deleteUser(userId);
-    return { ok: false, error: toRpcError(assigned.error).message };
+    return { ok: false, error: "The invite email couldn't be sent. Please try again." };
   }
   return { ok: true };
 }

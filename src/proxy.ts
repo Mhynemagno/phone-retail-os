@@ -7,6 +7,12 @@ const PUBLIC_PATHS = ["/login", "/auth/confirm"];
 // Refreshes the Supabase session cookie on every request and sends signed-out visitors to /login.
 // This is an optimistic check only; pages and the database enforce access themselves.
 export async function proxy(request: NextRequest) {
+  // Invites sent without a redirect URL (e.g. from the Supabase dashboard) land on the site root.
+  if (request.nextUrl.pathname === "/" && request.nextUrl.searchParams.has("token_hash")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/auth/confirm";
+    return NextResponse.redirect(url);
+  }
   let response = NextResponse.next({ request });
   const env = publicEnv();
   const supabase = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {

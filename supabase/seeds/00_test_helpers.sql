@@ -58,3 +58,71 @@ set search_path = ''
 as $$ select id from auth.users where email = p_email $$;
 
 grant execute on all functions in schema tests to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- RBAC fixture shared by DB tests (call inside a test transaction, then rollback).
+-- Company A: branches A1, A2, A3. Company B: branch B1.
+-- ---------------------------------------------------------------------------
+create or replace function tests.branch(p_code text)
+returns uuid language sql stable security definer set search_path = ''
+as $$ select id from public.branches where code = p_code and name like 'Branch %' $$;
+
+create or replace function tests.role(p_org_name text, p_role_name text)
+returns uuid language sql stable security definer set search_path = ''
+as $$ select r.id from public.roles r join public.organizations o on o.id = r.organization_id
+      where o.name = p_org_name and r.name = p_role_name $$;
+
+-- Direct SQL assignment for fixtures only; production code must use assign_staff().
+create or replace function tests.assign(p_email text, p_role_name text, p_branch_codes text[])
+returns void language plpgsql
+as $$
+declare
+  v_user uuid := tests.user_id(p_email);
+  v_org uuid := (select organization_id from public.profiles where id = v_user);
+begin
+  update public.profiles
+     set role_id = (select id from public.roles where organization_id = v_org and name = p_role_name)
+   where id = v_user;
+  delete from public.staff_branches where user_id = v_user;
+  insert into public.staff_branches (organization_id, user_id, branch_id)
+  select v_org, v_user, b.id from public.branches b
+   where b.organization_id = v_org and b.code = any(p_branch_codes);
+end;
+$$;
+
+create or replace function tests.rbac_fixture()
+returns void language plpgsql
+as $$
+declare
+  a uuid := 'aaaaaaaa-0000-0000-0000-000000000000';
+  b uuid := 'bbbbbbbb-0000-0000-0000-000000000000';
+begin
+  insert into public.organizations (id, name) values (a, 'Company A'), (b, 'Company B');
+  insert into public.branches (id, organization_id, code, name) values
+    ('aaaaaaaa-0000-0000-0000-000000000001', a, 'A1', 'Branch A1'),
+    ('aaaaaaaa-0000-0000-0000-000000000002', a, 'A2', 'Branch A2'),
+    ('aaaaaaaa-0000-0000-0000-000000000003', a, 'A3', 'Branch A3'),
+    ('bbbbbbbb-0000-0000-0000-000000000001', b, 'B1', 'Branch B1');
+  perform app.create_default_roles(a);
+  perform app.create_default_roles(b);
+
+  perform tests.create_user('ownerA@test.local', a);
+  perform tests.create_user('areaA@test.local', a);
+  perform tests.create_user('mgrA1@test.local', a);
+  perform tests.create_user('salesA1@test.local', a);
+  perform tests.create_user('clerkA3@test.local', a);
+  perform tests.create_user('unassignedA@test.local', a);
+  perform tests.create_user('ownerB@test.local', b);
+  perform tests.create_user('salesB1@test.local', b);
+
+  perform tests.assign('ownerA@test.local', 'Owner', '{}');
+  perform tests.assign('areaA@test.local', 'Area Manager', '{A1,A2}');
+  perform tests.assign('mgrA1@test.local', 'Branch Manager', '{A1}');
+  perform tests.assign('salesA1@test.local', 'Salesperson', '{A1}');
+  perform tests.assign('clerkA3@test.local', 'Stock Clerk', '{A3}');
+  perform tests.assign('ownerB@test.local', 'Owner', '{}');
+  perform tests.assign('salesB1@test.local', 'Salesperson', '{B1}');
+end;
+$$;
+
+grant execute on all functions in schema tests to anon, authenticated;

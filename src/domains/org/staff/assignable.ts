@@ -28,7 +28,12 @@ function withinMe(me: Me, r: Pick<RoleOption, "scope" | "permissions">) {
 }
 
 export function assignableRoles(me: Me, roles: RoleOption[]): RoleOption[] {
-  return roles.filter((r) => withinMe(me, r) && (!r.isOwnerRole || !!me.role?.isOwnerRole));
+  return roles.filter(
+    (r) =>
+      withinMe(me, r) &&
+      r.maxDiscountPct <= (me.role?.maxDiscountPct ?? 0) &&
+      (!r.isOwnerRole || !!me.role?.isOwnerRole),
+  );
 }
 
 export function assignableBranches(me: Me): Branch[] {

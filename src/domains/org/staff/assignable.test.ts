@@ -49,6 +49,11 @@ describe("assignableRoles", () => {
     expect(n).not.toContain("Area Manager");
   });
 
+  it("does not offer a role with a higher discount than the caller's", () => {
+    const senior = { ...role("Senior Sales", "SINGLE", ["inventory.view", "sales.create", "sales.discount"]), maxDiscountPct: 60 };
+    expect(names(assignableRoles(me("MULTIPLE"), [...ROLES, senior]))).not.toContain("Senior Sales");
+  });
+
   it("offers nothing to someone with no role", () => {
     expect(assignableRoles({ permissions: [], role: null, branches: [] }, ROLES)).toEqual([]);
   });

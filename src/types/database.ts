@@ -1044,6 +1044,39 @@ isOneToOne: false
 "remove_receipt_line":
 { Args: { "p_line_id": string }; Returns: undefined
                            },
+"report_payments":
+{ Args: { "p_branch_ids": (string)[],"p_from": string,"p_to": string }; Returns: {
+              "branch_id": string,"business_date": string,"fees": number,"method_code": string,"method_name": string,"received": number,"refunded": number
+            }[]
+                           },
+"report_products":
+{ Args: { "p_branch_ids": (string)[],"p_from": string,"p_to": string }; Returns: {
+              "brand": string,"model": string,"net_sales": number,"sku": string,"units": number,"variant_id": string
+            }[]
+                           },
+"report_sales_daily":
+{ Args: { "p_branch_ids": (string)[],"p_from": string,"p_to": string }; Returns: Database["public"]['CompositeTypes']["report_sales_daily_row"][]
+                          SetofOptions: {
+        from: "*"
+        to: "report_sales_daily_row"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"report_staff":
+{ Args: { "p_branch_ids": (string)[],"p_from": string,"p_to": string }; Returns: {
+              "branch_id": string,"cashier_id": string,"discounts": number,"full_name": string,"net_sales": number,"sales_count": number,"units": number
+            }[]
+                           },
+"report_stock":
+{ Args: { "p_branch_ids": (string)[] }; Returns: {
+              "aging_since": string,"available": number,"branch_id": string,"brand": string,"in_transit_out": number,"last_sold_at": string,"model": string,"on_hand": number,"quarantined": number,"reserved": number,"sku": string,"stock_value": number,"tracking_method": string,"variant_id": string
+            }[]
+                           },
+"report_stock_integrity":
+{ Args: { "p_branch_ids": (string)[] }; Returns: {
+              "branch_id": string,"ledger_sum": number,"on_hand": number,"variant_id": string
+            }[]
+                           },
 "request_transfer":
 { Args: { "p_from": string,"p_idempotency_key": string,"p_items": Json,"p_note": string,"p_to": string }; Returns: string
                            },
@@ -1061,7 +1094,9 @@ isOneToOne: false
             "branch_scope": "SINGLE"|"MULTIPLE"|"ALL","device_status": "IN_STOCK"|"RESERVED"|"IN_TRANSIT"|"SOLD"|"QUARANTINE"|"DAMAGED"|"WRITTEN_OFF","identifier_type": "IMEI"|"SERIAL"|"GTIN"|"MODEL_NUMBER"|"INTERNAL","movement_type": "OPENING"|"RECEIPT"|"SALE"|"RETURN"|"VOID"|"TRANSFER_OUT"|"TRANSFER_IN"|"ADJUSTMENT","payment_kind": "SALE"|"REFUND","receipt_status": "DRAFT"|"COMMITTED"|"CANCELLED","sale_status": "COMPLETED"|"VOIDED","tracking_method": "SERIALIZED"|"QUANTITY","transfer_status": "REQUESTED"|"APPROVED"|"DISPATCHED"|"PARTIALLY_RECEIVED"|"RECEIVED"|"CANCELLED"|"CLOSED"
           }
           CompositeTypes: {
-            [_ in never]: never
+            "report_sales_daily_row": {
+                        "business_date": string | null,"branch_id": string | null,"sales_count": number | null,"units": number | null,"sales_gross": number | null,"discounts": number | null,"net_sales": number | null,"vat": number | null,"returns_count": number | null,"returned_units": number | null,"returns_gross": number | null,"returns_net": number | null,"returns_vat": number | null,"cogs": number | null,"returns_cogs": number | null,"payment_fees": number | null,"lines_without_cost": number | null
+                      }
           }
         }
 }

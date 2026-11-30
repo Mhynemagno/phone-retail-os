@@ -857,6 +857,110 @@ isOneToOne: false
       referencedColumns: ["organization_id","id"]
     }
                   ]
+                },"stock_transfer_devices": {
+                  Row: {
+                    "device_unit_id": string,"item_id": string,"organization_id": string,"received": boolean,"transfer_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "device_unit_id": string,"item_id": string,"organization_id": string,"received"?: boolean,"transfer_id": string
+                  }
+                  Update: {
+                    "device_unit_id"?: string,"item_id"?: string,"organization_id"?: string,"received"?: boolean,"transfer_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_transfer_devices_organization_id_device_unit_id_fkey"
+      columns: ["organization_id","device_unit_id"]
+isOneToOne: false
+      referencedRelation: "device_units"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "stock_transfer_devices_organization_id_item_id_fkey"
+      columns: ["organization_id","item_id"]
+isOneToOne: false
+      referencedRelation: "stock_transfer_items"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },"stock_transfer_items": {
+                  Row: {
+                    "id": string,"organization_id": string,"quantity_dispatched": number,"quantity_received": number,"quantity_requested": number,"transfer_id": string,"variant_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"organization_id": string,"quantity_dispatched"?: number,"quantity_received"?: number,"quantity_requested": number,"transfer_id": string,"variant_id": string
+                  }
+                  Update: {
+                    "id"?: string,"organization_id"?: string,"quantity_dispatched"?: number,"quantity_received"?: number,"quantity_requested"?: number,"transfer_id"?: string,"variant_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_transfer_items_organization_id_transfer_id_fkey"
+      columns: ["organization_id","transfer_id"]
+isOneToOne: false
+      referencedRelation: "stock_transfers"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "stock_transfer_items_organization_id_variant_id_fkey"
+      columns: ["organization_id","variant_id"]
+isOneToOne: false
+      referencedRelation: "product_variants"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },"stock_transfers": {
+                  Row: {
+                    "approved_at": string | null,"approved_by": string | null,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"close_reason": string | null,"closed_at": string | null,"closed_by": string | null,"dispatch_key": string | null,"dispatched_at": string | null,"dispatched_by": string | null,"from_branch_id": string,"id": string,"idempotency_key": string,"note": string | null,"number": number,"organization_id": string,"payload_hash": string,"requested_at": string,"requested_by": string,"returned_to_source": boolean | null,"status": Database["public"]['Enums']["transfer_status"],"to_branch_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"close_reason"?: string | null,"closed_at"?: string | null,"closed_by"?: string | null,"dispatch_key"?: string | null,"dispatched_at"?: string | null,"dispatched_by"?: string | null,"from_branch_id": string,"id"?: string,"idempotency_key": string,"note"?: string | null,"number": number,"organization_id": string,"payload_hash": string,"requested_at"?: string,"requested_by": string,"returned_to_source"?: boolean | null,"status"?: Database["public"]['Enums']["transfer_status"],"to_branch_id": string
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"close_reason"?: string | null,"closed_at"?: string | null,"closed_by"?: string | null,"dispatch_key"?: string | null,"dispatched_at"?: string | null,"dispatched_by"?: string | null,"from_branch_id"?: string,"id"?: string,"idempotency_key"?: string,"note"?: string | null,"number"?: number,"organization_id"?: string,"payload_hash"?: string,"requested_at"?: string,"requested_by"?: string,"returned_to_source"?: boolean | null,"status"?: Database["public"]['Enums']["transfer_status"],"to_branch_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_transfers_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_transfers_organization_id_from_branch_id_fkey"
+      columns: ["organization_id","from_branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "stock_transfers_organization_id_to_branch_id_fkey"
+      columns: ["organization_id","to_branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },"transfer_receipts": {
+                  Row: {
+                    "created_at": string,"id": string,"idempotency_key": string,"organization_id": string,"payload_hash": string,"received_by": string,"transfer_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"idempotency_key": string,"organization_id": string,"payload_hash": string,"received_by": string,"transfer_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"idempotency_key"?: string,"organization_id"?: string,"payload_hash"?: string,"received_by"?: string,"transfer_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "transfer_receipts_organization_id_transfer_id_fkey"
+      columns: ["organization_id","transfer_id"]
+isOneToOne: false
+      referencedRelation: "stock_transfers"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -872,6 +976,9 @@ isOneToOne: false
 "adjust_stock":
 { Args: { "p_branch_id": string,"p_idempotency_key": string,"p_qty_delta": number,"p_reason": string,"p_variant_id": string }; Returns: string
                            },
+"approve_transfer":
+{ Args: { "p_id": string }; Returns: string
+                           },
 "assign_staff":
 { Args: { "p_branch_ids": (string)[],"p_is_active": boolean,"p_role_id": string,"p_user_id": string }; Returns: undefined
                            },
@@ -883,8 +990,19 @@ isOneToOne: false
 "cancel_receipt":
 { Args: { "p_receipt_id": string }; Returns: undefined
                            },
+"cancel_transfer":
+{ Args: { "p_id": string,"p_reason": string }; Returns: string
+                           },
+"close_transfer":
+{ Args: { "p_id": string,"p_reason": string,"p_return_to_source": boolean }; Returns: string
+                           },
 "commit_receipt":
 { Args: { "p_idempotency_key": string,"p_receipt_id": string }; Returns: string
+                           },
+"company_branches":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "code": string,"id": string,"name": string
+            }[]
                            },
 "complete_sale":
 { Args: { "p_branch_id": string,"p_customer_name": string,"p_idempotency_key": string,"p_items": Json,"p_payments": Json }; Returns: string
@@ -894,6 +1012,9 @@ isOneToOne: false
                            },
 "delete_role":
 { Args: { "p_role_id": string }; Returns: undefined
+                           },
+"dispatch_transfer":
+{ Args: { "p_devices": (string)[],"p_id": string,"p_idempotency_key": string }; Returns: string
                            },
 "lookup_identifier":
 { Args: { "p_value": string }; Returns: Json
@@ -914,11 +1035,17 @@ isOneToOne: false
               "line_id": string,"unit_cost": number
             }[]
                            },
+"receive_transfer":
+{ Args: { "p_devices": (string)[],"p_id": string,"p_idempotency_key": string,"p_items": Json }; Returns: string
+                           },
 "release_quarantine":
 { Args: { "p_branch_id": string,"p_device_unit_id": string,"p_idempotency_key": string,"p_quantity": number,"p_reason": string,"p_restock": boolean,"p_variant_id": string }; Returns: string
                            },
 "remove_receipt_line":
 { Args: { "p_line_id": string }; Returns: undefined
+                           },
+"request_transfer":
+{ Args: { "p_from": string,"p_idempotency_key": string,"p_items": Json,"p_note": string,"p_to": string }; Returns: string
                            },
 "save_role":
 { Args: { "p_branch_scope": Database["public"]['Enums']["branch_scope"],"p_description": string,"p_max_discount_pct": number,"p_name": string,"p_permissions": (string)[],"p_role_id": string }; Returns: string
@@ -931,7 +1058,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "branch_scope": "SINGLE"|"MULTIPLE"|"ALL","device_status": "IN_STOCK"|"RESERVED"|"IN_TRANSIT"|"SOLD"|"QUARANTINE"|"DAMAGED"|"WRITTEN_OFF","identifier_type": "IMEI"|"SERIAL"|"GTIN"|"MODEL_NUMBER"|"INTERNAL","movement_type": "OPENING"|"RECEIPT"|"SALE"|"RETURN"|"VOID"|"TRANSFER_OUT"|"TRANSFER_IN"|"ADJUSTMENT","payment_kind": "SALE"|"REFUND","receipt_status": "DRAFT"|"COMMITTED"|"CANCELLED","sale_status": "COMPLETED"|"VOIDED","tracking_method": "SERIALIZED"|"QUANTITY"
+            "branch_scope": "SINGLE"|"MULTIPLE"|"ALL","device_status": "IN_STOCK"|"RESERVED"|"IN_TRANSIT"|"SOLD"|"QUARANTINE"|"DAMAGED"|"WRITTEN_OFF","identifier_type": "IMEI"|"SERIAL"|"GTIN"|"MODEL_NUMBER"|"INTERNAL","movement_type": "OPENING"|"RECEIPT"|"SALE"|"RETURN"|"VOID"|"TRANSFER_OUT"|"TRANSFER_IN"|"ADJUSTMENT","payment_kind": "SALE"|"REFUND","receipt_status": "DRAFT"|"COMMITTED"|"CANCELLED","sale_status": "COMPLETED"|"VOIDED","tracking_method": "SERIALIZED"|"QUANTITY","transfer_status": "REQUESTED"|"APPROVED"|"DISPATCHED"|"PARTIALLY_RECEIVED"|"RECEIVED"|"CANCELLED"|"CLOSED"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1051,7 +1178,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "branch_scope": ["SINGLE", "MULTIPLE", "ALL"],"device_status": ["IN_STOCK", "RESERVED", "IN_TRANSIT", "SOLD", "QUARANTINE", "DAMAGED", "WRITTEN_OFF"],"identifier_type": ["IMEI", "SERIAL", "GTIN", "MODEL_NUMBER", "INTERNAL"],"movement_type": ["OPENING", "RECEIPT", "SALE", "RETURN", "VOID", "TRANSFER_OUT", "TRANSFER_IN", "ADJUSTMENT"],"payment_kind": ["SALE", "REFUND"],"receipt_status": ["DRAFT", "COMMITTED", "CANCELLED"],"sale_status": ["COMPLETED", "VOIDED"],"tracking_method": ["SERIALIZED", "QUANTITY"]
+            "branch_scope": ["SINGLE", "MULTIPLE", "ALL"],"device_status": ["IN_STOCK", "RESERVED", "IN_TRANSIT", "SOLD", "QUARANTINE", "DAMAGED", "WRITTEN_OFF"],"identifier_type": ["IMEI", "SERIAL", "GTIN", "MODEL_NUMBER", "INTERNAL"],"movement_type": ["OPENING", "RECEIPT", "SALE", "RETURN", "VOID", "TRANSFER_OUT", "TRANSFER_IN", "ADJUSTMENT"],"payment_kind": ["SALE", "REFUND"],"receipt_status": ["DRAFT", "COMMITTED", "CANCELLED"],"sale_status": ["COMPLETED", "VOIDED"],"tracking_method": ["SERIALIZED", "QUANTITY"],"transfer_status": ["REQUESTED", "APPROVED", "DISPATCHED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED", "CLOSED"]
           }
         }
 } as const

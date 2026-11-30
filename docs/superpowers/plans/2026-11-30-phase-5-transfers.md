@@ -48,7 +48,8 @@ Transfers can be cancelled before dispatch. After dispatch, any undelivered rema
 
 ## Tasks
 
-1. **Migration 0015 (tables + RPCs) with pgTAP `130_transfers.test.sql`:**
+### Task 1: Migration 0015 (tables + RPCs) with pgTAP `130_transfers.test.sql`
+
    - **Tables:**
      - `stock_transfers`;
      - `stock_transfer_items(quantity_requested, quantity_dispatched, quantity_received)`;
@@ -70,10 +71,12 @@ Transfers can be cancelled before dispatch. After dispatch, any undelivered rema
      - permissions and company isolation;
      - reconciliation.
    - **Concurrency test:** approve and sell the last unit at the same moment.
-2. **Transfers screens**
+### Task 2: Transfers screens
+
    - **List** (`/b/[code]/transfers`): incoming and outgoing, with status.
    - **New request** (`/transfers/new`): from/to branch radios and a quantity per product.
-3. **Transfer detail** (`/transfers/[id]`), with actions by status and permission:
+### Task 3: Transfer detail (`/transfers/[id]`), with actions by status and permission
+
    - Approve or Cancel.
    - Dispatch: scan the IMEIs of serialized lines.
    - Receive: a quantity per line, and scanned IMEIs.
@@ -82,7 +85,7 @@ Transfers can be cancelled before dispatch. After dispatch, any undelivered rema
      - Deira sends 3 Redmi 14C and 1 Galaxy A05 to Al Barsha.
      - After dispatch: Deira's on-hand drops, Al Barsha is unchanged, and the status is "In transit".
      - Al Barsha receives 2 Redmi plus the A05 (partial), then the last Redmi. Each step shows only the received stock as available.
-4. **Review, fix, deploy to dev.**
+### Task 4: Review, fix, deploy to dev
 
 ## Out of scope
 

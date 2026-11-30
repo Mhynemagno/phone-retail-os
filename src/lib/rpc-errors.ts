@@ -18,7 +18,9 @@ export type RpcErrorCode =
   | "discount_too_high"
   | "sale_not_voidable"
   | "return_exceeds_sale"
-  | "refund_exceeds_payment";
+  | "refund_exceeds_payment"
+  | "transfer_invalid_state"
+  | "transfer_device_mismatch";
 
 const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   forbidden: "You don't have permission to do that.",
@@ -40,6 +42,8 @@ const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   sale_not_voidable: "This sale can't be voided (only same-day sales with no returns). Use a return instead.",
   return_exceeds_sale: "You can't return more than was sold.",
   refund_exceeds_payment: "Refunds go back the way the customer paid, up to what they paid that way.",
+  transfer_invalid_state: "This transfer has already moved on (it may have been approved, dispatched or cancelled). Refresh to see its status.",
+  transfer_device_mismatch: "Scan exactly the phones on this transfer, from the sending branch's stock.",
   unknown: "Something went wrong. Please try again.",
 };
 

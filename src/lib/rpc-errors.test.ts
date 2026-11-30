@@ -11,7 +11,7 @@ describe("toRpcError", () => {
   });
 
   it("maps the receiving error codes", () => {
-    for (const code of ["duplicate_identifier", "invalid_identifier", "receipt_not_draft", "missing_cost", "tracking_method_locked", "device_unavailable", "payment_mismatch", "discount_too_high", "sale_not_voidable", "return_exceeds_sale", "refund_exceeds_payment"]) {
+    for (const code of ["duplicate_identifier", "invalid_identifier", "receipt_not_draft", "missing_cost", "tracking_method_locked", "device_unavailable", "payment_mismatch", "discount_too_high", "sale_not_voidable", "return_exceeds_sale", "refund_exceeds_payment", "transfer_invalid_state", "transfer_device_mismatch"]) {
       expect(toRpcError({ message: code }).code).toBe(code);
     }
   });

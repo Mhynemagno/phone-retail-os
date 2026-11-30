@@ -32,7 +32,8 @@ select set_eq($$
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
 $$, array['adjust_stock','assign_staff','delete_role','my_access','save_role',
-        'create_receipt','add_receipt_item','add_receipt_identifier','set_receipt_line','remove_receipt_line','cancel_receipt','commit_receipt','lookup_identifier','map_identifier','receipt_line_costs','assistant_candidates','complete_sale','process_return','void_sale','release_quarantine'],
+        'create_receipt','add_receipt_item','add_receipt_identifier','set_receipt_line','remove_receipt_line','cancel_receipt','commit_receipt','lookup_identifier','map_identifier','receipt_line_costs','assistant_candidates','complete_sale','process_return','void_sale','release_quarantine',
+        'request_transfer','approve_transfer','cancel_transfer','dispatch_transfer','receive_transfer','close_transfer','company_branches'],
   'authenticated can call only the intended RPCs');
 
 select * from finish();

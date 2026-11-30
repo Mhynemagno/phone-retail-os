@@ -107,6 +107,7 @@ begin
   perform app.create_default_roles(b);
   perform app.create_default_payment_methods(a);
   perform app.create_default_payment_methods(b);
+  insert into public.organization_subscriptions (organization_id, plan_code, paid_until) values (a, 'BUSINESS', '2099-12-31'), (b, 'STARTER', '2099-12-31');
 
   perform tests.create_user('ownerA@test.local', a);
   perform tests.create_user('areaA@test.local', a);

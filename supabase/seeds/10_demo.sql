@@ -16,8 +16,8 @@ begin
   ) values (
     v_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p_email,
     extensions.crypt(v_password, extensions.gen_salt('bf')), now(),
-    jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
-                       'organization_id', p_org, 'full_name', p_full_name),
+    jsonb_strip_nulls(jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'),
+                                         'organization_id', p_org, 'full_name', p_full_name)), -- no org: no profile
     jsonb_build_object('full_name', p_full_name), now(), now(), '', '', '', ''
   );
   insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
@@ -57,6 +57,7 @@ declare
 begin
   -- Company 1 -----------------------------------------------------------------------------
   insert into public.organizations (id, name) values (demo, 'Demo Mobiles LLC');
+  insert into public.organization_subscriptions (organization_id, plan_code, paid_until) values (demo, 'BUSINESS', '2099-12-31');
   insert into public.branches (organization_id, code, name) values
     (demo, 'DXB-01', 'Deira'), (demo, 'DXB-02', 'Al Barsha'), (demo, 'SHJ-01', 'Sharjah');
   perform app.create_default_roles(demo);
@@ -189,10 +190,14 @@ begin
 
   -- Company 2 (same branch code on purpose: proves isolation) ------------------------------
   insert into public.organizations (id, name) values (second, 'Second Phones Trading');
+  insert into public.organization_subscriptions (organization_id, plan_code, paid_until) values (second, 'STARTER', '2099-12-31');
   insert into public.branches (organization_id, code, name) values (second, 'DXB-01', 'Karama');
   perform app.create_default_roles(second);
   perform app.create_default_payment_methods(second);
   perform pg_temp.demo_assign(pg_temp.demo_user('owner@second.test', 'Faisal Owner', second), 'Owner', '{}');
   perform pg_temp.demo_assign(pg_temp.demo_user('sales@second.test', 'Huda Sales', second), 'Salesperson', '{DXB-01}');
+
+  -- A platform admin (records payments and plan changes; belongs to no company).
+  insert into public.platform_admins (user_id) values (pg_temp.demo_user('platform@demo.test', 'Pat Platform', null));
 end;
 $$;

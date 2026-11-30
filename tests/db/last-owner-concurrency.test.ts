@@ -15,6 +15,7 @@ async function createOwner(): Promise<string> {
 
 beforeAll(async () => {
   await adminQuery("insert into public.organizations (id, name) values ($1, 'Lockout Co')", [org]);
+  await adminQuery("insert into public.organization_subscriptions (organization_id, plan_code, paid_until) values ($1, 'BUSINESS', '2099-12-31')", [org]);
   await adminQuery("select app.create_default_roles($1)", [org]);
   const { rows } = await adminQuery<{ id: string }>("select id from public.roles where organization_id = $1 and is_owner_role", [org]);
   ownerRole = rows[0].id;

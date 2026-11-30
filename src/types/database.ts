@@ -343,6 +343,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"organization_subscriptions": {
+                  Row: {
+                    "organization_id": string,"paid_until": string | null,"plan_code": string,"trial_ends_at": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "organization_id": string,"paid_until"?: string | null,"plan_code": string,"trial_ends_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "organization_id"?: string,"paid_until"?: string | null,"plan_code"?: string,"trial_ends_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "organization_subscriptions_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: true
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "organization_subscriptions_plan_code_fkey"
+      columns: ["plan_code"]
+isOneToOne: false
+      referencedRelation: "plans"
+      referencedColumns: ["code"]
+    }
+                  ]
                 },"organizations": {
                   Row: {
                     "created_at": string,"currency": string,"id": string,"name": string,"timezone": string,"vat_rate": number
@@ -419,6 +445,34 @@ isOneToOne: false
                   }
                   Update: {
                     "description"?: string,"is_sensitive"?: boolean,"key"?: string,"label"?: string,"module"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"plans": {
+                  Row: {
+                    "code": string,"max_branches": number | null,"max_staff": number | null,"monthly_price": number,"name": string,"sort": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"max_branches"?: number | null,"max_staff"?: number | null,"monthly_price": number,"name": string,"sort": number
+                  }
+                  Update: {
+                    "code"?: string,"max_branches"?: number | null,"max_staff"?: number | null,"monthly_price"?: number,"name"?: string,"sort"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"platform_admins": {
+                  Row: {
+                    "created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -996,6 +1050,9 @@ isOneToOne: false
 "adjust_stock":
 { Args: { "p_branch_id": string,"p_idempotency_key": string,"p_qty_delta": number,"p_reason": string,"p_variant_id": string }; Returns: string
                            },
+"am_platform_admin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "approve_transfer":
 { Args: { "p_id": string }; Returns: string
                            },
@@ -1027,6 +1084,9 @@ isOneToOne: false
 "complete_sale":
 { Args: { "p_branch_id": string,"p_customer_name": string,"p_idempotency_key": string,"p_items": Json,"p_payments": Json }; Returns: string
                            },
+"create_branch":
+{ Args: { "p_code": string,"p_name": string }; Returns: string
+                           },
 "create_receipt":
 { Args: { "p_branch_id": string,"p_reference": string,"p_supplier_name": string }; Returns: string
                            },
@@ -1049,6 +1109,19 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "branch_ids": (string)[],"permissions": (string)[],"scope": Database["public"]['Enums']["branch_scope"]
             }[]
+                           },
+"my_subscription":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "branches_used": number,"is_owner": boolean,"max_branches": number,"max_staff": number,"monthly_price": number,"organization_name": string,"paid_until": string,"plan_code": string,"plan_name": string,"staff_used": number,"status": string,"trial_ends_at": string
+            }[]
+                           },
+"platform_companies":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "branches_used": number,"created_at": string,"id": string,"name": string,"owner_email": string,"paid_until": string,"plan_code": string,"staff_used": number,"status": string,"trial_ends_at": string
+            }[]
+                           },
+"platform_set_subscription":
+{ Args: { "p_org": string,"p_paid_until": string,"p_plan": string,"p_trial_ends_at": string }; Returns: undefined
                            },
 "process_return":
 { Args: { "p_idempotency_key": string,"p_items": Json,"p_reason": string,"p_refunds": Json,"p_sale_id": string }; Returns: string

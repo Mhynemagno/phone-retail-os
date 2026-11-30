@@ -23,6 +23,7 @@ async function createClerk(): Promise<string> {
 
 beforeAll(async () => {
   await adminQuery("insert into public.organizations (id, name) values ($1, 'Race Co')", [org]);
+  await adminQuery("insert into public.organization_subscriptions (organization_id, plan_code, paid_until) values ($1, 'BUSINESS', '2099-12-31')", [org]);
   await adminQuery("insert into public.branches (id, organization_id, code, name) values ($1, $2, 'RACE', 'Race branch')", [branch, org]);
   await adminQuery("select app.create_default_roles($1)", [org]);
   const brand = randomUUID();

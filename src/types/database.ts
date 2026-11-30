@@ -1179,6 +1179,12 @@ isOneToOne: false
 "request_transfer":
 { Args: { "p_from": string,"p_idempotency_key": string,"p_items": Json,"p_note": string,"p_to": string }; Returns: string
                            },
+"save_company_settings":
+{ Args: { "p_name": string,"p_vat_rate": number }; Returns: undefined
+                           },
+"save_payment_method":
+{ Args: { "p_code": string,"p_fee_pct": number,"p_id": string,"p_is_active": boolean,"p_name": string }; Returns: string
+                           },
 "save_role":
 { Args: { "p_branch_scope": Database["public"]['Enums']["branch_scope"],"p_description": string,"p_max_discount_pct": number,"p_name": string,"p_permissions": (string)[],"p_role_id": string }; Returns: string
                            },

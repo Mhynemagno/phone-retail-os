@@ -151,6 +151,10 @@ begin
   select a, tests.branch(c), 'aaaaaaaa-0000-0000-0000-00000000d002', 10 from unnest(array['A1','A2','A3']) c;
   insert into public.inventory_costs (branch_inventory_id, organization_id, avg_unit_cost)
   select id, a, 210 from public.branch_inventory where organization_id = a;
+  -- Opening movements so balances reconcile with the ledger.
+  insert into public.inventory_movements (organization_id, branch_id, variant_id, movement_type, qty_delta, ref_type, ref_id, actor_id)
+  select a, branch_id, variant_id, 'OPENING', on_hand, 'fixture', gen_random_uuid(), tests.user_id('ownerA@test.local')
+  from public.branch_inventory where organization_id = a;
   insert into public.device_units (id, organization_id, variant_id, branch_id) values
     ('aaaaaaaa-0000-0000-0000-0000000de001', a, 'aaaaaaaa-0000-0000-0000-00000000d001', tests.branch('A1')),
     ('aaaaaaaa-0000-0000-0000-0000000de003', a, 'aaaaaaaa-0000-0000-0000-00000000d001', tests.branch('A3'));

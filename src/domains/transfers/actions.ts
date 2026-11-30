@@ -70,8 +70,18 @@ export async function receiveTransferAction(
   return done(error);
 }
 
-export async function closeTransferAction(id: string, returnToSource: boolean, reason: string): Promise<Result> {
+export async function closeTransferAction(
+  id: string,
+  items: { item_id: string; quantity: number }[],
+  deviceIds: string[],
+  reason: string,
+): Promise<Result> {
   const supabase = await createClient();
-  const { error } = await supabase.rpc("close_transfer", { p_id: uuid.parse(id), p_return_to_source: returnToSource, p_reason: reason });
+  const { error } = await supabase.rpc("close_transfer", {
+    p_id: uuid.parse(id),
+    p_items: z.array(z.object({ item_id: uuid, quantity: z.number().int().positive() })).max(50).parse(items),
+    p_devices: z.array(uuid).max(500).parse(deviceIds),
+    p_reason: reason,
+  });
   return done(error);
 }

@@ -8,7 +8,7 @@
 3. Dispatched (exact devices and quantities leave the source and are in transit).
 4. Received in full, or partially then closed.
 
-Transfers can be cancelled before dispatch. After dispatch, any undelivered remainder is either returned to the source or written off, with a reason.
+Transfers can be cancelled before dispatch. After dispatch, the source can close the undelivered remainder with a reason: boxes counted and phones scanned back at the source return to stock, and the rest is written off (TRANSFER_IN then ADJUSTMENT).
 
 **Architecture:** Same RPC pattern as stock and sales: permission check, company and branch check, row locks, idempotent, with ledger and audit writes. `TRANSFER_OUT` and `TRANSFER_IN` movements keep every branch's balance in line with its ledger.
 
@@ -61,7 +61,7 @@ Transfers can be cancelled before dispatch. After dispatch, any undelivered rema
      - `cancel_transfer(p_id, p_reason)`
      - `dispatch_transfer(p_id, p_devices uuid[], p_key)`
      - `receive_transfer(p_id, p_items, p_devices uuid[], p_key)`
-     - `close_transfer(p_id, p_return_to_source bool, p_reason)`
+     - `close_transfer(p_id, p_items [{item_id, quantity}], p_devices uuid[], p_reason)` (review fix: returns must be counted or scanned; unit cost is snapshotted at dispatch)
      - `company_branches()`: names of the company's branches, for choosing the other end of a transfer.
    - **What the tests cover:**
      - the full happy path, with balances checked at each step;

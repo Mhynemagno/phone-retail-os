@@ -82,6 +82,28 @@ export function TransferActions({ transferId, status, items, can }: Props) {
       </ul>
     );
 
+  const qtyRows = (verb: string) =>
+    items
+      .filter((i) => !i.serialized && i.dispatched > i.received)
+      .map((i) => (
+        <label key={i.id} className="flex items-center justify-between gap-3">
+          <span>
+            {i.label} <span className="font-mono text-xs text-muted-foreground">{i.sku}</span> · {i.dispatched - i.received} still in transit
+          </span>
+          <Input
+            aria-label={`${verb} quantity for ${i.sku}`}
+            type="number"
+            min={0}
+            max={i.dispatched - i.received}
+            className="h-8 w-20"
+            value={qty[i.id] ?? ""}
+            onChange={(e) => setQty({ ...qty, [i.id]: Math.min(i.dispatched - i.received, Math.max(0, Math.floor(Number(e.target.value) || 0))) })}
+          />
+        </label>
+      ));
+  const countedItems = () => Object.entries(qty).filter(([, q]) => q > 0).map(([item_id, quantity]) => ({ item_id, quantity }));
+  const phonesOutstanding = items.some((i) => i.serialized && i.dispatched > i.received);
+
   const inTransit = status === "DISPATCHED" || status === "PARTIALLY_RECEIVED";
   const hasPhones = items.some((i) => i.serialized);
 
@@ -115,25 +137,8 @@ export function TransferActions({ transferId, status, items, can }: Props) {
       {inTransit && can.receive && (
         <section aria-label="Receive" className="flex flex-col gap-3 rounded-lg border p-4 text-sm">
           <p className="font-medium">Receive</p>
-          {items
-            .filter((i) => !i.serialized && i.dispatched > i.received)
-            .map((i) => (
-              <label key={i.id} className="flex items-center justify-between gap-3">
-                <span>
-                  {i.label} <span className="font-mono text-xs text-muted-foreground">{i.sku}</span> · {i.dispatched - i.received} still in transit
-                </span>
-                <Input
-                  aria-label={`Receive quantity for ${i.sku}`}
-                  type="number"
-                  min={0}
-                  max={i.dispatched - i.received}
-                  className="h-8 w-20"
-                  value={qty[i.id] ?? ""}
-                  onChange={(e) => setQty({ ...qty, [i.id]: Math.min(i.dispatched - i.received, Math.max(0, Math.floor(Number(e.target.value) || 0))) })}
-                />
-              </label>
-            ))}
-          {items.some((i) => i.serialized && i.dispatched > i.received) && (
+          {qtyRows("Receive")}
+          {phonesOutstanding && (
             <>
               <ScanInput onScan={onScan} />
               {phoneList("Phones received")}
@@ -146,7 +151,7 @@ export function TransferActions({ transferId, status, items, can }: Props) {
               run(() =>
                 receiveTransferAction(
                   transferId,
-                  Object.entries(qty).filter(([, q]) => q > 0).map(([item_id, quantity]) => ({ item_id, quantity })),
+                  countedItems(),
                   phones.map((p) => p.deviceId),
                   key,
                 ),
@@ -158,29 +163,44 @@ export function TransferActions({ transferId, status, items, can }: Props) {
         </section>
       )}
 
-      {(((status === "REQUESTED" || status === "APPROVED") && can.cancel) || (inTransit && can.close)) && (
-        <section aria-label="Cancel or close" className="flex flex-col gap-2 rounded-lg border p-4 text-sm">
+      {(status === "REQUESTED" || status === "APPROVED") && can.cancel && (
+        <section aria-label="Cancel" className="flex flex-col gap-2 rounded-lg border p-4 text-sm">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="transfer-reason">Reason</Label>
             <Input id="transfer-reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
-          <div className="flex flex-wrap gap-2">
-            {(status === "REQUESTED" || status === "APPROVED") && can.cancel && (
-              <Button type="button" variant="outline" disabled={busy} onClick={() => run(() => cancelTransferAction(transferId, reason))}>
-                Cancel transfer
-              </Button>
-            )}
-            {inTransit && can.close && (
-              <>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => run(() => closeTransferAction(transferId, true, reason))}>
-                  Return remainder to sender
-                </Button>
-                <Button type="button" variant="destructive" disabled={busy} onClick={() => run(() => closeTransferAction(transferId, false, reason))}>
-                  Write off remainder
-                </Button>
-              </>
-            )}
+          <Button type="button" variant="outline" className="self-start" disabled={busy} onClick={() => run(() => cancelTransferAction(transferId, reason))}>
+            Cancel transfer
+          </Button>
+        </section>
+      )}
+
+      {inTransit && can.close && (
+        <section aria-label="Close transfer" className="flex flex-col gap-3 rounded-lg border p-4 text-sm">
+          <p className="font-medium">Close transfer</p>
+          <p className="text-xs text-muted-foreground">
+            Count the boxes and scan the phones that are physically back here. Anything not counted or scanned is written off as lost.
+          </p>
+          {qtyRows("Returned")}
+          {phonesOutstanding && (
+            <>
+              <ScanInput onScan={onScan} />
+              {phoneList("Phones returned")}
+            </>
+          )}
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="transfer-reason">Reason</Label>
+            <Input id="transfer-reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
+          <Button
+            type="button"
+            variant="destructive"
+            className="self-start"
+            disabled={busy}
+            onClick={() => run(() => closeTransferAction(transferId, countedItems(), phones.map((p) => p.deviceId), reason))}
+          >
+            Close transfer
+          </Button>
         </section>
       )}
 

@@ -86,7 +86,8 @@ select is((select status::text || '@' || (branch_id = tests.branch('A2'))::text 
 
 -- Close the remainder back to the source ---------------------------------------------------------------------
 select tests.authenticate_as(tests.user_id('mgrA1@test.local'));
-select lives_ok(format($$ select public.close_transfer(%L, true, 'One box was left behind') $$, pg_temp.id('t1')), 'remainder returned to source');
+select lives_ok(format($$ select public.close_transfer(%L, jsonb_build_array(jsonb_build_object('item_id', %L, 'quantity', 1)), '{}'::uuid[], 'One box was left behind') $$,
+  pg_temp.id('t1'), pg_temp.item(pg_temp.id('t1'), pg_temp.qty())), 'remainder counted back in at the source');
 select is((pg_temp.inv('A1', pg_temp.qty())).on_hand, 8, 'returned remainder is back at the source');
 select is((pg_temp.inv('A1', pg_temp.qty())).in_transit_out, 0, 'nothing left in transit');
 select is((select status::text from public.stock_transfers where id = pg_temp.id('t1')), 'CLOSED', 'closed');
@@ -105,7 +106,7 @@ insert into t values ('t3', public.request_transfer(tests.branch('A1'), tests.br
 select public.approve_transfer(pg_temp.id('t3'));
 select public.dispatch_transfer(pg_temp.id('t3'), '{}'::uuid[], 'tr-dis-0004');
 select throws_ok(format($$ select public.cancel_transfer(%L, 'Too late') $$, pg_temp.id('t3')), 'P0001', 'transfer_invalid_state', 'cannot cancel after dispatch');
-select lives_ok(format($$ select public.close_transfer(%L, false, 'Lost in transit') $$, pg_temp.id('t3')), 'remainder written off');
+select lives_ok(format($$ select public.close_transfer(%L, '[]'::jsonb, '{}'::uuid[], 'Lost in transit') $$, pg_temp.id('t3')), 'remainder written off');
 select is((pg_temp.inv('A1', pg_temp.qty())).on_hand, 7, 'written-off unit stays gone');
 select is((pg_temp.inv('A1', pg_temp.qty())).in_transit_out, 0, 'and is no longer in transit');
 

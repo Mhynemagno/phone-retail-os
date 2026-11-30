@@ -36,6 +36,7 @@ create table public.stock_transfer_items (
   quantity_requested int not null check (quantity_requested > 0),
   quantity_dispatched int not null default 0,
   quantity_received int not null default 0,
+  unit_cost numeric(12,4), -- source average at dispatch; the cost these units carry wherever they end up
   check (quantity_received >= 0 and quantity_received <= quantity_dispatched and quantity_dispatched <= quantity_requested),
   unique (transfer_id, variant_id),
   unique (organization_id, id),
@@ -53,6 +54,10 @@ create table public.stock_transfer_devices (
   foreign key (organization_id, item_id) references public.stock_transfer_items (organization_id, id) on delete cascade,
   foreign key (organization_id, device_unit_id) references public.device_units (organization_id, id)
 );
+
+create index stock_transfers_from_idx on public.stock_transfers (from_branch_id, requested_at desc);
+create index stock_transfers_to_idx on public.stock_transfers (to_branch_id, requested_at desc);
+create index stock_transfer_devices_item_idx on public.stock_transfer_devices (item_id);
 
 create table public.transfer_receipts (
   id uuid primary key default gen_random_uuid(),
@@ -267,7 +272,11 @@ begin
        set on_hand = on_hand - v_item.quantity_requested, reserved = reserved - v_item.quantity_requested,
            in_transit_out = in_transit_out + v_item.quantity_requested, updated_at = now()
      where branch_id = v_t.from_branch_id and variant_id = v_item.variant_id;
-    update public.stock_transfer_items set quantity_dispatched = quantity_requested where id = v_item.id;
+    update public.stock_transfer_items
+       set quantity_dispatched = quantity_requested,
+           unit_cost = (select ic.avg_unit_cost from public.inventory_costs ic join public.branch_inventory bi on bi.id = ic.branch_inventory_id
+                        where bi.branch_id = v_t.from_branch_id and bi.variant_id = v_item.variant_id)
+     where id = v_item.id;
   end loop;
   if v_used <> cardinality(v_devices) then perform app.raise('transfer_device_mismatch'); end if; -- a scanned phone isn't on this transfer
 
@@ -290,7 +299,6 @@ declare
   v_line public.stock_transfer_items;
   v_qty int;
   v_dest public.branch_inventory;
-  v_src_avg numeric;
   v_dest_avg numeric;
   v_dev record;
   v_devices uuid[] := coalesce(p_devices, '{}');
@@ -314,7 +322,7 @@ begin
   insert into public.transfer_receipts (organization_id, transfer_id, idempotency_key, payload_hash, received_by)
   values (v_org, p_id, p_idempotency_key, v_hash, auth.uid());
 
-  -- Quantity products: received units become stock at the destination, at the source's average cost.
+  -- Quantity products: received units become stock at the destination, at the cost they left the source with.
   for v_item in select * from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) loop
     v_qty := (v_item ->> 'quantity')::int;
     select * into v_line from public.stock_transfer_items where id = (v_item ->> 'item_id')::uuid and transfer_id = p_id for update;
@@ -325,12 +333,10 @@ begin
     v_any := true;
     perform app.lock_balance(v_org, v_t.from_branch_id, v_line.variant_id);
     v_dest := app.lock_balance(v_org, v_t.to_branch_id, v_line.variant_id);
-    select avg_unit_cost into v_src_avg from public.inventory_costs ic join public.branch_inventory bi on bi.id = ic.branch_inventory_id
-     where bi.branch_id = v_t.from_branch_id and bi.variant_id = v_line.variant_id;
     select avg_unit_cost into v_dest_avg from public.inventory_costs where branch_inventory_id = v_dest.id;
-    if v_src_avg is not null then
+    if v_line.unit_cost is not null then
       insert into public.inventory_costs (branch_inventory_id, organization_id, avg_unit_cost)
-      values (v_dest.id, v_org, round((v_dest.on_hand * coalesce(v_dest_avg, v_src_avg) + v_qty * v_src_avg) / (v_dest.on_hand + v_qty), 4))
+      values (v_dest.id, v_org, round((v_dest.on_hand * coalesce(v_dest_avg, v_line.unit_cost) + v_qty * v_line.unit_cost) / (v_dest.on_hand + v_qty), 4))
       on conflict (branch_inventory_id) do update set avg_unit_cost = excluded.avg_unit_cost, updated_at = now();
     end if;
     update public.branch_inventory set on_hand = on_hand + v_qty, updated_at = now() where id = v_dest.id;
@@ -377,53 +383,95 @@ exception
 end;
 $$;
 
-create function public.close_transfer(p_id uuid, p_return_to_source boolean, p_reason text)
+-- Close what never arrived. Only what is physically back at the source counts as returned: counted boxes
+-- (p_items: [{item_id, quantity}]) and scanned phones (p_devices). Everything else is written off, as a
+-- TRANSFER_IN followed by an ADJUSTMENT, so the loss shows in the source's stock history.
+create function public.close_transfer(p_id uuid, p_items jsonb, p_devices uuid[], p_reason text)
 returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare
   v_org uuid := app.current_org_id();
   v_t public.stock_transfers;
   v_item public.stock_transfer_items;
+  v_items jsonb := coalesce(p_items, '[]'::jsonb);
+  v_devices uuid[] := coalesce(p_devices, '{}');
   v_rem int;
+  v_ret int;
+  v_returned int := 0;
+  v_src public.branch_inventory;
+  v_src_avg numeric;
   v_dev record;
 begin
   select * into v_t from public.stock_transfers where id = p_id for update;
   if v_org is null or not found or v_t.organization_id <> v_org or not app.has_permission(v_t.from_branch_id, 'transfers.approve') then
     perform app.raise('forbidden');
   end if;
-  if p_return_to_source is null or p_reason is null or length(trim(p_reason)) not between 3 and 500 then perform app.raise('invalid_input'); end if;
+  if v_t.status = 'CLOSED' then return p_id; end if; -- a retried close changes nothing
+  if p_reason is null or length(trim(p_reason)) not between 3 and 500 or jsonb_typeof(v_items) <> 'array'
+     or (select count(distinct d) from unnest(v_devices) d) <> cardinality(v_devices)
+     or (select count(distinct x ->> 'item_id') from jsonb_array_elements(v_items) x) <> jsonb_array_length(v_items) then
+    perform app.raise('invalid_input');
+  end if;
   if v_t.status not in ('DISPATCHED', 'PARTIALLY_RECEIVED') then perform app.raise('transfer_invalid_state'); end if;
+  -- Counted lines must be quantity products on this transfer, at most what is still outstanding.
+  if exists (select 1 from jsonb_array_elements(v_items) x
+             left join public.stock_transfer_items i on i.id = (x ->> 'item_id')::uuid and i.transfer_id = p_id
+             where i.id is null or (x ->> 'quantity')::int is null or (x ->> 'quantity')::int < 0
+                or (x ->> 'quantity')::int > i.quantity_dispatched - i.quantity_received
+                or exists (select 1 from public.stock_transfer_devices td where td.item_id = i.id)) then
+    perform app.raise('invalid_input');
+  end if;
+  -- Scanned phones must be on this transfer and not yet received.
+  if (select count(*) from public.stock_transfer_devices where transfer_id = p_id and not received and device_unit_id = any (v_devices))
+     <> cardinality(v_devices) then
+    perform app.raise('transfer_device_mismatch');
+  end if;
 
   for v_item in select * from public.stock_transfer_items where transfer_id = p_id order by variant_id loop
     v_rem := v_item.quantity_dispatched - v_item.quantity_received;
     continue when v_rem = 0;
-    perform app.lock_balance(v_org, v_t.from_branch_id, v_item.variant_id);
-    -- Returned to source: back on hand there. Written off: already off the source's books since dispatch.
-    update public.branch_inventory
-       set in_transit_out = in_transit_out - v_rem,
-           on_hand = on_hand + case when p_return_to_source then v_rem else 0 end, updated_at = now()
-     where branch_id = v_t.from_branch_id and variant_id = v_item.variant_id;
+    v_src := app.lock_balance(v_org, v_t.from_branch_id, v_item.variant_id);
     if exists (select 1 from public.stock_transfer_devices where item_id = v_item.id) then
-      for v_dev in select * from public.stock_transfer_devices where item_id = v_item.id and not received loop
-        update public.device_units set status = case when p_return_to_source then 'IN_STOCK' else 'WRITTEN_OFF' end::public.device_status,
-                                       updated_at = now()
-         where id = v_dev.device_unit_id;
-        if p_return_to_source then
+      v_ret := 0;
+      for v_dev in select * from public.stock_transfer_devices where item_id = v_item.id and not received order by device_unit_id loop
+        insert into public.inventory_movements (organization_id, branch_id, variant_id, device_unit_id, movement_type, qty_delta, ref_type, ref_id, actor_id, reason)
+        values (v_org, v_t.from_branch_id, v_item.variant_id, v_dev.device_unit_id, 'TRANSFER_IN', 1, 'stock_transfer', p_id, auth.uid(), trim(p_reason));
+        if v_dev.device_unit_id = any (v_devices) then
+          v_ret := v_ret + 1;
+          update public.device_units set status = 'IN_STOCK', updated_at = now() where id = v_dev.device_unit_id;
+        else
+          update public.device_units set status = 'WRITTEN_OFF', updated_at = now() where id = v_dev.device_unit_id;
           insert into public.inventory_movements (organization_id, branch_id, variant_id, device_unit_id, movement_type, qty_delta, ref_type, ref_id, actor_id, reason)
-          values (v_org, v_t.from_branch_id, v_item.variant_id, v_dev.device_unit_id, 'TRANSFER_IN', 1, 'stock_transfer', p_id, auth.uid(), trim(p_reason));
+          values (v_org, v_t.from_branch_id, v_item.variant_id, v_dev.device_unit_id, 'ADJUSTMENT', -1, 'stock_transfer', p_id, auth.uid(), trim(p_reason));
         end if;
       end loop;
-    elsif p_return_to_source then
+    else
+      v_ret := coalesce((select (x ->> 'quantity')::int from jsonb_array_elements(v_items) x where (x ->> 'item_id')::uuid = v_item.id), 0);
       insert into public.inventory_movements (organization_id, branch_id, variant_id, movement_type, qty_delta, ref_type, ref_id, actor_id, reason)
       values (v_org, v_t.from_branch_id, v_item.variant_id, 'TRANSFER_IN', v_rem, 'stock_transfer', p_id, auth.uid(), trim(p_reason));
+      if v_rem > v_ret then
+        insert into public.inventory_movements (organization_id, branch_id, variant_id, movement_type, qty_delta, ref_type, ref_id, actor_id, reason)
+        values (v_org, v_t.from_branch_id, v_item.variant_id, 'ADJUSTMENT', v_ret - v_rem, 'stock_transfer', p_id, auth.uid(), trim(p_reason));
+      end if;
+      -- Returned boxes come back at the cost they left with.
+      select avg_unit_cost into v_src_avg from public.inventory_costs where branch_inventory_id = v_src.id;
+      if v_ret > 0 and v_item.unit_cost is not null then
+        insert into public.inventory_costs (branch_inventory_id, organization_id, avg_unit_cost)
+        values (v_src.id, v_org, round((v_src.on_hand * coalesce(v_src_avg, v_item.unit_cost) + v_ret * v_item.unit_cost) / (v_src.on_hand + v_ret), 4))
+        on conflict (branch_inventory_id) do update set avg_unit_cost = excluded.avg_unit_cost, updated_at = now();
+      end if;
     end if;
+    update public.branch_inventory set in_transit_out = in_transit_out - v_rem, on_hand = on_hand + v_ret, updated_at = now() where id = v_src.id;
+    v_returned := v_returned + v_ret;
   end loop;
   update public.stock_transfers
-     set status = 'CLOSED', closed_by = auth.uid(), closed_at = now(), close_reason = trim(p_reason), returned_to_source = p_return_to_source
+     set status = 'CLOSED', closed_by = auth.uid(), closed_at = now(), close_reason = trim(p_reason), returned_to_source = v_returned > 0
    where id = p_id;
   insert into public.audit_logs (organization_id, actor_id, action, entity_type, entity_id, reason, after)
-  values (v_org, auth.uid(), 'close_transfer', 'stock_transfer', p_id, trim(p_reason), jsonb_build_object('returned_to_source', p_return_to_source));
+  values (v_org, auth.uid(), 'close_transfer', 'stock_transfer', p_id, trim(p_reason), jsonb_build_object('items', v_items, 'devices', v_devices));
   return p_id;
+exception
+  when invalid_text_representation or numeric_value_out_of_range then perform app.raise('invalid_input');
 end;
 $$;
 
@@ -434,5 +482,5 @@ grant execute on function
   public.cancel_transfer(uuid, text),
   public.dispatch_transfer(uuid, uuid[], text),
   public.receive_transfer(uuid, jsonb, uuid[], text),
-  public.close_transfer(uuid, boolean, text)
+  public.close_transfer(uuid, jsonb, uuid[], text)
 to authenticated;

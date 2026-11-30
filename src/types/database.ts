@@ -885,14 +885,14 @@ isOneToOne: false
                   ]
                 },"stock_transfer_items": {
                   Row: {
-                    "id": string,"organization_id": string,"quantity_dispatched": number,"quantity_received": number,"quantity_requested": number,"transfer_id": string,"variant_id": string
+                    "id": string,"organization_id": string,"quantity_dispatched": number,"quantity_received": number,"quantity_requested": number,"transfer_id": string,"unit_cost": number | null,"variant_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: string,"organization_id": string,"quantity_dispatched"?: number,"quantity_received"?: number,"quantity_requested": number,"transfer_id": string,"variant_id": string
+                    "id"?: string,"organization_id": string,"quantity_dispatched"?: number,"quantity_received"?: number,"quantity_requested": number,"transfer_id": string,"unit_cost"?: number | null,"variant_id": string
                   }
                   Update: {
-                    "id"?: string,"organization_id"?: string,"quantity_dispatched"?: number,"quantity_received"?: number,"quantity_requested"?: number,"transfer_id"?: string,"variant_id"?: string
+                    "id"?: string,"organization_id"?: string,"quantity_dispatched"?: number,"quantity_received"?: number,"quantity_requested"?: number,"transfer_id"?: string,"unit_cost"?: number | null,"variant_id"?: string
                   }
                   Relationships: [
                     {
@@ -994,7 +994,7 @@ isOneToOne: false
 { Args: { "p_id": string,"p_reason": string }; Returns: string
                            },
 "close_transfer":
-{ Args: { "p_id": string,"p_reason": string,"p_return_to_source": boolean }; Returns: string
+{ Args: { "p_devices": (string)[],"p_id": string,"p_items": Json,"p_reason": string }; Returns: string
                            },
 "commit_receipt":
 { Args: { "p_idempotency_key": string,"p_receipt_id": string }; Returns: string

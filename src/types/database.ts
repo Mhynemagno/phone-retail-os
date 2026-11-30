@@ -653,6 +653,12 @@ isOneToOne: false
 "delete_role":
 { Args: { "p_role_id": string }; Returns: undefined
                            },
+"lookup_identifier":
+{ Args: { "p_value": string }; Returns: Json
+                           },
+"map_identifier":
+{ Args: { "p_kind": string,"p_model_id": string,"p_value": string,"p_variant_id": string }; Returns: undefined
+                           },
 "my_access":
 { Args: Record<PropertyKey, never>; Returns: {
               "branch_ids": (string)[],"permissions": (string)[],"scope": Database["public"]['Enums']["branch_scope"]

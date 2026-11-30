@@ -84,6 +84,15 @@ begin
     (demo, redmi, 'RM-14C-8-256-GRN', 8, 256, 'Sage Green', 'QUANTITY', 449),
     (demo, ip15, 'IP15-128-BLK', 6, 128, 'Black', 'SERIALIZED', 2999);
 
+  -- Local lookup data (fictional codes): IMEI TACs -> models, retail-box GTINs -> variants.
+  insert into public.device_tacs (organization_id, tac, model_id) values
+    (demo, '35012345', a16),  -- Galaxy A16 has two variants: scanning asks which one
+    (demo, '35098765', s24);  -- Galaxy S24 has one variant: resolves directly
+  insert into public.product_identifiers (organization_id, variant_id, type, value)
+  select demo, pv.id, 'GTIN', codes.gtin
+  from (values ('RM-14C-4-128-BLK', '6941812712345'), ('RM-14C-8-256-GRN', '6941812798765')) as codes(sku, gtin)
+  join public.product_variants pv on pv.organization_id = demo and pv.sku = codes.sku;
+
   -- Company 2 (same branch code on purpose: proves isolation) ------------------------------
   insert into public.organizations (id, name) values (second, 'Second Phones Trading');
   insert into public.branches (organization_id, code, name) values (second, 'DXB-01', 'Karama');

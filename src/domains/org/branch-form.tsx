@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createBranchAction } from "./branches-actions";
 
-export function BranchForm() {
+export function BranchForm({ disabled = false }: { disabled?: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +36,7 @@ export function BranchForm() {
         <Label htmlFor="branch-code">Branch code</Label>
         <Input id="branch-code" name="code" maxLength={20} required placeholder="DXB-03" className="h-8 w-32" />
       </div>
-      <Button type="submit" size="sm" disabled={busy}>
+      <Button type="submit" size="sm" disabled={busy || disabled}>
         Add branch
       </Button>
       {error && (

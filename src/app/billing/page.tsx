@@ -7,7 +7,7 @@ import { getSessionContext } from "@/domains/org/session";
 import { formatAed } from "@/domains/sales/money";
 import { formatDateTime } from "@/lib/format";
 
-const limit = (used: number, max: number | null) => (max === null ? `${used} (unlimited)` : `${used} of ${max}`);
+const limit = (used: number | null, max: number | null) => (max === null ? `${used} (unlimited)` : `${used} of ${max}`);
 
 async function Billing() {
   const ctx = await getSessionContext();

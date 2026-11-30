@@ -43,12 +43,9 @@ test("a lapsed company is fully blocked until the platform admin records a payme
 test("a Starter company can't add a second branch until it upgrades", async ({ page }) => {
   await login(page, "owner@second.test");
   await page.goto("/settings/branches");
-  await expect(page.getByRole("main")).toContainText("1 of 1 branches on the Starter plan");
+  await expect(page.getByRole("main")).toContainText("1 of 1 branches on the Starter plan. To add more, ask us to upgrade your plan.");
   const form = page.getByRole("form", { name: "Add a branch" });
-  await form.getByLabel("Branch name").fill("Bur Dubai");
-  await form.getByLabel("Branch code").fill("DXB-02");
-  await form.getByRole("button", { name: "Add branch" }).click();
-  await expect(form.getByRole("alert")).toContainText("plan's limit is reached");
+  await expect(form.getByRole("button", { name: "Add branch" })).toBeDisabled();
   await page.context().clearCookies();
 
   await setSubscription(page, { plan: "Growth", paidUntil: "2099-12-31" });
@@ -65,7 +62,7 @@ test("owners see a reminder in the last week of their trial", async ({ page }) =
   await setSubscription(page, { paidUntil: "", trialEnds: dubaiDate(3) });
   await login(page, "owner@second.test");
   await page.goto("/b/DXB-01");
-  await expect(page.getByRole("status").filter({ hasText: "free trial ends" })).toContainText(/ends in [34] days/);
+  await expect(page.getByRole("status").filter({ hasText: "free trial ends" })).toContainText("ends in 3 days");
 });
 
 test("company owners can't open the platform admin page", async ({ page }) => {

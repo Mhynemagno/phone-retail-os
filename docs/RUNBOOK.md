@@ -96,6 +96,9 @@ Plans: **Starter** AED 199/month (1 branch, 5 staff), **Growth** AED 499 (5 bran
 (unlimited), all excluding VAT. New companies get a 14-day Growth trial. When a trial or paid period ends, the company
 is fully blocked: its owner can only see **Plan & billing**, and staff see "subscription has ended". Nothing is deleted.
 
+**After first deploying migration 0019:** every company that already existed is paid until 30 days after the
+deploy date, then it is blocked. Before then, create a platform admin (below) and record each company's real dates.
+
 **Make someone a platform admin** (us, not a company; once per person, in the project's SQL editor). They sign up or
 are created in Authentication → Users first, then:
 

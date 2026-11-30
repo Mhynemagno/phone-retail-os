@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { dubaiToday } from "@/domains/reporting/report";
 import type { Permission } from "./permissions";
 
 export type BranchScope = "SINGLE" | "MULTIPLE" | "ALL";
@@ -13,11 +14,11 @@ export type Subscription = {
   status: "active" | "trial" | "lapsed";
   planCode: string | null;
   planName: string | null;
-  monthlyPrice: number | null;
+  monthlyPrice: number | null; // owners only
   maxBranches: number | null;
   maxStaff: number | null;
   branchesUsed: number;
-  staffUsed: number;
+  staffUsed: number | null; // owners and staff managers only
   trialEndsAt: string | null;
   /** Whole days left in the trial (0 on its last day); null when not on a trial. */
   trialDaysLeft: number | null;
@@ -89,7 +90,7 @@ export const getSessionContext = cache(async (): Promise<SessionContext | null> 
           trialEndsAt: sub.trial_ends_at,
           trialDaysLeft:
             sub.status === "trial" && sub.trial_ends_at
-              ? Math.max(0, Math.ceil((Date.parse(sub.trial_ends_at) - Date.now()) / 86_400_000))
+              ? Math.max(0, Math.round((Date.parse(dubaiToday(new Date(sub.trial_ends_at))) - Date.parse(dubaiToday())) / 86_400_000)) // Dubai calendar days
               : null,
           paidUntil: sub.paid_until,
           isOwner: sub.is_owner,

@@ -24,7 +24,7 @@ async function Branches() {
           </li>
         ))}
       </ul>
-      <BranchForm />
+      <BranchForm disabled={full} />
     </>
   );
 }

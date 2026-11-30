@@ -100,14 +100,20 @@ returns table (organization_name text, status text, plan_code text, plan_name te
                trial_ends_at timestamptz, paid_until date, is_owner boolean)
 language sql stable security definer set search_path = ''
 as $$
+  -- Staff learn the company name, status, plan and its limits; price and dates are for owners (staff counts also for staff managers).
   select o.name,
          case when not app.org_active(o.id) then 'lapsed'
               when s.paid_until >= (now() at time zone 'Asia/Dubai')::date then 'active'
               else 'trial' end,
-         pl.code, pl.name, pl.monthly_price, pl.max_branches, pl.max_staff,
+         pl.code, pl.name,
+         case when r.is_owner_role then pl.monthly_price end,
+         pl.max_branches, pl.max_staff,
          (select count(*)::int from public.branches b where b.organization_id = o.id and b.is_active),
-         (select count(*)::int from public.profiles x where x.organization_id = o.id and x.is_active),
-         s.trial_ends_at, s.paid_until, coalesce(r.is_owner_role, false)
+         case when r.is_owner_role or app.has_permission_anywhere('staff.manage')  -- for the invite limit message
+              then (select count(*)::int from public.profiles x where x.organization_id = o.id and x.is_active) end,
+         case when r.is_owner_role then s.trial_ends_at end,
+         case when r.is_owner_role then s.paid_until end,
+         coalesce(r.is_owner_role, false)
   from public.profiles p
   join public.organizations o on o.id = p.organization_id
   left join public.organization_subscriptions s on s.organization_id = o.id
@@ -125,6 +131,8 @@ declare
   v_used int;
 begin
   if not new.is_active or (tg_op = 'UPDATE' and old.is_active) then return new; end if;
+  -- Serialize additions per company, or two at once could both see room for one more.
+  perform 1 from public.organizations where id = new.organization_id for update;
   if tg_table_name = 'branches' then
     select pl.max_branches into v_max from public.organization_subscriptions s join public.plans pl on pl.code = s.plan_code
      where s.organization_id = new.organization_id;
@@ -162,6 +170,8 @@ begin
   insert into public.audit_logs (organization_id, actor_id, action, entity_type, entity_id, after)
   values (v_org, auth.uid(), 'create_branch', 'branch', v_id, jsonb_build_object('code', upper(p_code), 'name', trim(p_name)));
   return v_id;
+exception
+  when unique_violation then perform app.raise('branch_code_taken'); -- the same code added by someone else meanwhile
 end;
 $$;
 
@@ -251,3 +261,33 @@ $$;
 
 grant execute on function public.my_subscription(), public.create_branch(text, text), public.am_platform_admin(),
   public.platform_companies(), public.platform_set_subscription(uuid, text, date, timestamptz) to authenticated;
+
+-- RLS performance: evaluate the access helpers once per query instead of once per row. Same meaning, because
+-- has_permission(b, p) is exactly "p in my_permissions() and b in my_branch_ids()".
+alter policy branch_inventory_select on public.branch_inventory
+  using (branch_id = any ((select app.my_branch_ids())::uuid[]) and (select app.has_permission_anywhere('inventory.view')));
+alter policy device_units_select on public.device_units
+  using (branch_id = any ((select app.my_branch_ids())::uuid[]) and (select app.has_permission_anywhere('inventory.view')));
+alter policy inventory_movements_select on public.inventory_movements
+  using (branch_id = any ((select app.my_branch_ids())::uuid[]) and (select app.has_permission_anywhere('inventory.view')));
+alter policy stock_adjustments_select on public.stock_adjustments
+  using (branch_id = any ((select app.my_branch_ids())::uuid[]) and (select app.has_permission_anywhere('inventory.view')));
+alter policy quarantine_releases_select on public.quarantine_releases
+  using (branch_id = any ((select app.my_branch_ids())::uuid[]) and (select app.has_permission_anywhere('inventory.view')));
+alter policy purchase_receipts_select on public.purchase_receipts
+  using (branch_id = any ((select app.my_branch_ids())::uuid[]) and (select app.has_permission_anywhere('inventory.receive')));
+alter policy branch_prices_update on public.branch_prices
+  using (organization_id = (select app.current_org_id()) and branch_id = any ((select app.my_branch_ids())::uuid[])
+         and (select app.has_permission_anywhere('catalog.manage')));
+alter policy device_identifiers_select on public.device_identifiers
+  using ((select app.has_permission_anywhere('inventory.view')) and app.device_branch(device_unit_id) = any ((select app.my_branch_ids())::uuid[]));
+alter policy device_unit_costs_select on public.device_unit_costs
+  using ((select app.has_permission_anywhere('costs.view')) and app.device_branch(device_unit_id) = any ((select app.my_branch_ids())::uuid[]));
+alter policy inventory_costs_select on public.inventory_costs
+  using ((select app.has_permission_anywhere('costs.view')) and app.inventory_branch(branch_inventory_id) = any ((select app.my_branch_ids())::uuid[]));
+alter policy purchase_receipt_lines_select on public.purchase_receipt_lines
+  using ((select app.has_permission_anywhere('inventory.receive')) and app.receipt_branch(receipt_id) = any ((select app.my_branch_ids())::uuid[]));
+alter policy purchase_receipt_line_identifiers_select on public.purchase_receipt_line_identifiers
+  using ((select app.has_permission_anywhere('inventory.receive')) and app.receipt_branch(receipt_id) = any ((select app.my_branch_ids())::uuid[]));
+alter policy sale_item_costs_select on public.sale_item_costs
+  using ((select app.has_permission_anywhere('costs.view')) and app.sale_item_branch(sale_item_id) = any ((select app.my_branch_ids())::uuid[]));

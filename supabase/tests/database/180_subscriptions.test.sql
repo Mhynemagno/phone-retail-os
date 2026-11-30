@@ -15,6 +15,13 @@ select tests.authenticate_as(tests.user_id('ownerA@test.local'));
 select is((select status || '/' || plan_code || '/' || is_owner::text || '/' || branches_used from public.my_subscription()),
   'active/BUSINESS/true/3', 'owner sees an active plan and usage');
 
+select tests.authenticate_as(tests.user_id('salesA1@test.local'));
+select is((select coalesce(monthly_price::text, '-') || '/' || coalesce(paid_until::text, '-') || '/' || coalesce(staff_used::text, '-')
+           from public.my_subscription()), '-/-/-', 'staff don''t see price, dates or staff counts');
+select tests.authenticate_as(tests.user_id('mgrA1@test.local'));
+select isnt((select staff_used from public.my_subscription()), null, 'staff managers see the staff count (for the invite limit)');
+select tests.clear_authentication();
+
 -- Lapsed: fully blocked, but the billing status still answers ---------------------------------------------------------
 select tests.clear_authentication();
 select pg_temp.sub('A', 'BUSINESS', pg_temp.dubai_today() - 1, null);

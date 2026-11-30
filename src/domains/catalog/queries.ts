@@ -13,6 +13,8 @@ export type CatalogVariant = {
   defaultPrice: number;
   branchPrice: number | null;
   onHand: number;
+  /** On hand across every branch the viewer can see (all of them for all-branch roles). */
+  onHandAll: number;
   isActive: boolean;
 };
 
@@ -37,6 +39,7 @@ const toVariant = (v: RawVariant, branchId: string): CatalogVariant => ({
   defaultPrice: Number(v.default_price),
   branchPrice: v.branch_prices.find((p) => p.branch_id === branchId)?.price ?? null,
   onHand: v.branch_inventory.find((i) => i.branch_id === branchId)?.on_hand ?? 0,
+  onHandAll: v.branch_inventory.reduce((n, i) => n + i.on_hand, 0),
   isActive: v.is_active,
 });
 

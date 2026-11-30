@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { NewVariantForm, SpecsForm, VariantEditForm } from "@/domains/catalog/forms";
+import { BranchPriceForm, NewVariantForm, SpecsForm, VariantEditForm } from "@/domains/catalog/forms";
 import { SPEC_FORM } from "@/domains/catalog/spec-fields";
 import { getModel } from "@/domains/catalog/queries";
 import { getBranchByCode, getSessionContext } from "@/domains/org/session";
@@ -19,6 +19,7 @@ async function Model({ params }: PageProps<"/b/[branchCode]/catalog/[modelId]">)
   const m = await getModel(modelId, branch.id);
   if (!m) notFound();
   const canManage = ctx.permissions.includes("catalog.manage");
+  const companyWide = canManage && ctx.role?.scope === "ALL"; // default prices, archiving and specs affect every branch
   return (
     <>
       <div>
@@ -70,7 +71,11 @@ async function Model({ params }: PageProps<"/b/[branchCode]/catalog/[modelId]">)
         {canManage && (
           <>
             {m.variants.map((v) => (
-              <VariantEditForm key={v.id} variant={v} branchId={branch.id} branchName={branch.name} />
+              <div key={v.id} className="flex flex-col gap-2 rounded-lg border p-3">
+                <p className="font-mono text-sm">{v.sku}</p>
+                <BranchPriceForm variant={v} branchId={branch.id} branchName={branch.name} />
+                {companyWide && <VariantEditForm variant={v} />}
+              </div>
             ))}
             <h3 className="mt-2 text-sm font-medium">Add a SKU</h3>
             <NewVariantForm modelId={m.id} />
@@ -87,7 +92,7 @@ async function Model({ params }: PageProps<"/b/[branchCode]/catalog/[modelId]">)
             ? `Source: ${m.specSource ?? "unknown"} · verified ${formatDateTime(m.specVerifiedAt)}`
             : "Not verified yet. Blank fields show as \"Not verified\" in the sales assistant."}
         </p>
-        {canManage ? (
+        {companyWide ? (
           <SpecsForm modelId={m.id} specs={m.specs} source={m.specSource} />
         ) : (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">

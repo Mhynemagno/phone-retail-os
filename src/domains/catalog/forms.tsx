@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ActionForm } from "@/components/action-form";
-import { createModelAction, createVariantAction, saveSpecsAction, updateVariantAction } from "./actions";
+import { createModelAction, createVariantAction, saveSpecsAction, setBranchPriceAction, updateVariantAction } from "./actions";
 import type { CatalogVariant } from "./queries";
 import { SPEC_FORM } from "./spec-fields";
 
@@ -52,6 +52,7 @@ export function NewVariantForm({ modelId }: { modelId: string }) {
   return (
     <ActionForm
       label="New SKU"
+      resetOnSuccess
       submit={(f) =>
         createVariantAction({
           modelId,
@@ -109,27 +110,37 @@ export function NewVariantForm({ modelId }: { modelId: string }) {
   );
 }
 
-export function VariantEditForm({ variant, branchId, branchName }: { variant: CatalogVariant; branchId: string; branchName: string }) {
+export function BranchPriceForm({ variant, branchId, branchName }: { variant: CatalogVariant; branchId: string; branchName: string }) {
+  return (
+    <ActionForm
+      label={`Price at ${branchName} for ${variant.sku}`}
+      submit={(f) => setBranchPriceAction({ variantId: variant.id, branchId, price: text(f, "branchPrice") })}
+    >
+      <Field label={`${branchName} price`}>
+        <input name="branchPrice" type="number" min={0} step="0.01" placeholder={String(variant.defaultPrice)} defaultValue={variant.branchPrice ?? ""} className={`${input} w-28`} />
+      </Field>
+      <span className="self-center text-xs text-muted-foreground">Blank = default price</span>
+    </ActionForm>
+  );
+}
+
+/** Company-wide edits, for all-branch roles. */
+export function VariantEditForm({ variant }: { variant: CatalogVariant }) {
   return (
     <ActionForm
       label={`Edit ${variant.sku}`}
       submit={(f) =>
         updateVariantAction({
           id: variant.id,
-          branchId,
           price: text(f, "price"),
-          branchPrice: text(f, "branchPrice"),
           color: text(f, "color"),
           condition: text(f, "condition") as "NEW",
           isActive: f.get("active") === "on",
         })
       }
     >
-      <Field label="Price">
-        <input name="price" type="number" min={0} step="0.01" required defaultValue={variant.defaultPrice} className={`${input} w-24`} />
-      </Field>
-      <Field label={`${branchName} price`}>
-        <input name="branchPrice" type="number" min={0} step="0.01" placeholder="Default" defaultValue={variant.branchPrice ?? ""} className={`${input} w-24`} />
+      <Field label="Default price (all branches)">
+        <input name="price" type="number" min={0} step="0.01" required defaultValue={variant.defaultPrice} className={`${input} w-28`} />
       </Field>
       <Field label="Colour">
         <input name="color" maxLength={40} defaultValue={variant.color ?? ""} className={`${input} w-24`} />
@@ -145,8 +156,13 @@ export function VariantEditForm({ variant, branchId, branchName }: { variant: Ca
       </Field>
       <label className="flex items-center gap-1.5 self-center">
         <input type="checkbox" name="active" defaultChecked={variant.isActive} className="size-4" />
-        For sale
+        For sale at all branches
       </label>
+      {variant.isActive && variant.onHandAll > 0 && (
+        <span className="w-full text-xs text-muted-foreground">
+          Unticking archives it everywhere: the {variant.onHandAll} on hand across all branches can&apos;t be sold or received until it&apos;s restored.
+        </span>
+      )}
     </ActionForm>
   );
 }

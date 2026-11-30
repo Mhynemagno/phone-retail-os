@@ -11,9 +11,17 @@ async function Find({ params, searchParams }: PageProps<"/b/[branchCode]/devices
   const id = imei.length === 15 ? await findDeviceByImei(imei) : null;
   if (id) redirect(`/b/${encodeURIComponent(branch.code)}/devices/${id}`);
   return (
-    <p role="alert" className="text-sm">
-      {imei.length === 15 ? "No phone with that IMEI in the branches you can see." : "Enter the phone's 15-digit IMEI."}
-    </p>
+    <>
+      {sp.imei !== undefined && (
+        <p role="alert" className="text-sm">
+          {imei.length === 15 ? "No phone with that IMEI in the branches you can see." : "Enter the phone's 15-digit IMEI."}
+        </p>
+      )}
+      <form method="get" role="search" className="flex items-center gap-2 text-sm">
+        <label htmlFor="imei">IMEI</label>
+        <input id="imei" name="imei" inputMode="numeric" defaultValue={imei} className="h-8 w-48 rounded-md border bg-background px-2" />
+      </form>
+    </>
   );
 }
 

@@ -15,6 +15,7 @@ declare
   v_old jsonb := case when tg_op <> 'INSERT' then to_jsonb(old) end;
   v_new jsonb := case when tg_op <> 'DELETE' then to_jsonb(new) end;
   v_row jsonb := coalesce(v_new, v_old);
+  v_ctx jsonb;
 begin
   if tg_table_name = 'product_variants' then
     if old.is_active is distinct from new.is_active then
@@ -29,13 +30,15 @@ begin
               jsonb_build_object('sku', old.sku, 'default_price', to_char(old.default_price, 'FM999999990.00')),
               jsonb_build_object('sku', new.sku, 'default_price', to_char(new.default_price, 'FM999999990.00')));
     end if;
-  else -- branch_prices
+  else -- branch_prices: name the product and branch so the log reads on its own; unchanged saves aren't logged
+    if tg_op = 'UPDATE' and old.price = new.price then return null; end if;
+    select jsonb_build_object('sku', v.sku, 'branch', b.name) into v_ctx
+      from public.product_variants v, public.branches b
+     where v.id = (v_row ->> 'variant_id')::uuid and b.id = (v_row ->> 'branch_id')::uuid;
     insert into public.audit_logs (organization_id, actor_id, action, entity_type, entity_id, before, after)
     values ((v_row ->> 'organization_id')::uuid, auth.uid(), 'set_branch_price', 'product_variant', (v_row ->> 'variant_id')::uuid,
-            case when v_old is not null then jsonb_build_object('branch_id', v_old ->> 'branch_id',
-                                                                'price', to_char((v_old ->> 'price')::numeric, 'FM999999990.00')) end,
-            case when v_new is not null then jsonb_build_object('branch_id', v_new ->> 'branch_id',
-                                                                'price', to_char((v_new ->> 'price')::numeric, 'FM999999990.00')) end);
+            case when v_old is not null then v_ctx || jsonb_build_object('price', to_char((v_old ->> 'price')::numeric, 'FM999999990.00')) end,
+            case when v_new is not null then v_ctx || jsonb_build_object('price', to_char((v_new ->> 'price')::numeric, 'FM999999990.00')) end);
   end if;
   return null;
 end;
@@ -44,6 +47,66 @@ create trigger product_variants_audit after update of default_price, is_active o
   for each row execute function app.audit_catalog_change();
 create trigger branch_prices_audit after insert or update of price or delete on public.branch_prices
   for each row execute function app.audit_catalog_change();
+
+-- Company-wide catalog changes (default price, archiving, IMEI count, specs) are for all-branch roles; branch managers
+-- set their own branch's price override. Server-side jobs (no signed-in user) are not affected.
+create function app.guard_company_catalog()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if auth.uid() is null or app.my_scope() = 'ALL' then return new; end if;
+  -- Nested IFs: PL/pgSQL may evaluate both sides of AND, and each table has different columns.
+  if tg_table_name = 'product_variants' then
+    if old.default_price is distinct from new.default_price or old.is_active is distinct from new.is_active
+       or old.imei_count is distinct from new.imei_count or old.spec_overrides is distinct from new.spec_overrides then
+      perform app.raise('forbidden');
+    end if;
+  else
+    if old.specs is distinct from new.specs or old.spec_source is distinct from new.spec_source
+       or old.spec_verified_at is distinct from new.spec_verified_at or old.is_active is distinct from new.is_active then
+      perform app.raise('forbidden');
+    end if;
+  end if;
+  return new;
+end;
+$$;
+create trigger product_variants_company_wide before update on public.product_variants
+  for each row execute function app.guard_company_catalog();
+create trigger product_models_company_wide before update on public.product_models
+  for each row execute function app.guard_company_catalog();
+
+-- Refunds go back the way the customer paid, even if that method is no longer offered at the till
+-- (same as 0014 otherwise; "never more than was paid that way" already proves the method was used).
+create or replace function app.record_refunds(p_org uuid, p_sale_id uuid, p_return_id uuid, p_refunds jsonb, p_expected numeric)
+returns void language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_pay jsonb;
+  v_amount numeric;
+  v_method public.payment_methods;
+  v_total numeric := 0;
+begin
+  if jsonb_typeof(p_refunds) is distinct from 'array' or jsonb_array_length(p_refunds) not between 1 and 5 then
+    perform app.raise('invalid_input');
+  end if;
+  for v_pay in select * from jsonb_array_elements(p_refunds) loop
+    v_amount := (v_pay ->> 'amount')::numeric;
+    if v_amount is null or v_amount <= 0 or round(v_amount, 2) <> v_amount or length(coalesce(v_pay ->> 'reference', '')) > 120 then
+      perform app.raise('invalid_input');
+    end if;
+    select * into v_method from public.payment_methods where id = (v_pay ->> 'method_id')::uuid;
+    if not found or v_method.organization_id <> p_org then perform app.raise('forbidden'); end if;
+    insert into public.payments (organization_id, sale_id, return_id, method_id, kind, amount, reference, created_by)
+    values (p_org, p_sale_id, p_return_id, v_method.id, 'REFUND', v_amount, nullif(trim(v_pay ->> 'reference'), ''), auth.uid());
+    v_total := v_total + v_amount;
+    if (select coalesce(sum(case when kind = 'REFUND' then -amount else amount end), 0)
+          from public.payments where sale_id = p_sale_id and method_id = v_method.id) < 0 then
+      perform app.raise('refund_exceeds_payment');
+    end if;
+  end loop;
+  if v_total <> p_expected then perform app.raise('payment_mismatch'); end if;
+end;
+$$;
 
 -- Archived products can't be sold or received (checked where every sale and receipt lands: the ledger).
 create function app.refuse_archived_product()

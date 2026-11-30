@@ -10,7 +10,7 @@ test("an owner sees who changed a price, before and after, and can export it", a
   await page.goto("/b/DXB-01/catalog?q=Redmi%20A3");
   await page.getByRole("link", { name: "Xiaomi Redmi A3" }).click();
   const edit = page.getByRole("form", { name: "Edit RM-A3-3-64-BLK" });
-  await edit.getByLabel("Price", { exact: true }).fill("289");
+  await edit.getByLabel("Default price (all branches)").fill("289");
   await edit.getByRole("button", { name: "Save" }).click();
   await expect(edit.getByRole("status")).toHaveText("Saved.");
 

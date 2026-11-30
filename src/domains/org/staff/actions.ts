@@ -46,7 +46,14 @@ export async function inviteStaffAction(input: InviteInput): Promise<ActionResul
     app_metadata: { organization_id: ctx.company.id, full_name: v.fullName },
     user_metadata: { full_name: v.fullName },
   });
-  if (created.error || !created.data.user) return refused;
+  if (created.error || !created.data.user) {
+    // Someone may have filled the last place meanwhile (the database enforces the limit).
+    const { data: now } = await (await createClient()).rpc("my_subscription").maybeSingle();
+    if (now?.max_staff != null && now.staff_used != null && now.staff_used >= now.max_staff) {
+      return { ok: false, error: `Your ${now.plan_name} plan allows ${now.max_staff} staff. Ask us to upgrade your plan to add more.` };
+    }
+    return refused;
+  }
   const userId = created.data.user.id;
 
   // 2) Role and branches go through assign_staff as the inviting user, so every safety rule applies.

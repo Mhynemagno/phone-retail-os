@@ -5,6 +5,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { navFor } from "@/domains/org/nav";
 import { getBranchByCode, getSessionContext, redirectIfLapsed } from "@/domains/org/session";
 import { TrialBanner } from "@/domains/org/trial-banner";
+import { isPlatformAdmin } from "@/domains/platform/queries";
 
 async function BranchFrame({ params, children }: { params: Promise<{ branchCode: string }>; children: ReactNode }) {
   const { branchCode } = await params;
@@ -16,6 +17,7 @@ async function BranchFrame({ params, children }: { params: Promise<{ branchCode:
 
   const base = `/b/${encodeURIComponent(branch.code)}`;
   const items = navFor(ctx.permissions);
+  const platformAdmin = await isPlatformAdmin();
 
   return (
     <>
@@ -27,6 +29,11 @@ async function BranchFrame({ params, children }: { params: Promise<{ branchCode:
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {platformAdmin && (
+            <Link href="/platform" className="text-sm underline underline-offset-4">
+              Platform admin
+            </Link>
+          )}
           {ctx.branches.length > 1 && (
             <Link href="/select-branch" className="text-sm underline underline-offset-4">
               Switch branch

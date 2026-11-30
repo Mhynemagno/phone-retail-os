@@ -88,6 +88,16 @@ select tests.authenticate_as(tests.user_id('ownerB@test.local'));
 select throws_ok(format($$ insert into public.branch_prices (branch_id, variant_id, price) values (%L, 'aaaaaaaa-0000-0000-0000-00000000d002', 1) $$, tests.branch('A1')),
   '42501', null, 'nor set branch prices on A''s branches');
 
+-- Import carry-over: a dual-SIM row missing its second IMEI is told so ------------------------------------------------------
+select tests.authenticate_as(tests.user_id('ownerA@test.local'));
+select is((public.import_opening_stock(jsonb_build_array(
+    jsonb_build_object('line', 2, 'branch_code', 'A1', 'sku', 'DUAL-1', 'brand', 'B', 'model', 'Dual', 'tracking', 'serialized', 'price', '500',
+                       'imei', tests.imei('35333333', '000001'), 'imei2', tests.imei('35333333', '000002')),
+    jsonb_build_object('line', 3, 'branch_code', 'A1', 'sku', 'DUAL-1', 'brand', 'B', 'model', 'Dual', 'tracking', 'serialized', 'price', '500',
+                       'imei', tests.imei('35333333', '000003'))), false, 'dual.csv', null) -> 'errors'),
+  '[{"line": 3, "field": "imei2", "message": "This model has two IMEIs on an earlier row: add imei2."}]'::jsonb, 'missing second IMEI named');
+select tests.clear_authentication();
+
 -- The audit log is append-only -----------------------------------------------------------------------------------------------
 select tests.authenticate_as(tests.user_id('ownerA@test.local'));
 select throws_ok($$ update public.audit_logs set reason = 'x' $$, '42501', null, 'no edits from the app');

@@ -23,9 +23,14 @@ async function Stock({ params }: { params: Promise<{ branchCode: string }> }) {
           </Link>
         )}
         {ctx.permissions.includes("inventory.adjust") && (
-          <Link href={`${base}/adjust`} className="underline underline-offset-4">
-            Adjust stock
-          </Link>
+          <>
+            <Link href={`${base}/adjust`} className="underline underline-offset-4">
+              Adjust stock
+            </Link>
+            <Link href={`${base}/quarantine`} className="underline underline-offset-4">
+              Quarantine
+            </Link>
+          </>
         )}
       </div>
       {rows.length === 0 ? (
@@ -39,6 +44,7 @@ async function Stock({ params }: { params: Promise<{ branchCode: string }> }) {
               <TableHead>Tracking</TableHead>
               <TableHead className="text-right">On hand</TableHead>
               <TableHead className="text-right">Reserved</TableHead>
+              <TableHead className="text-right">Quarantined</TableHead>
               <TableHead className="text-right">Available</TableHead>
             </TableRow>
           </TableHeader>
@@ -59,7 +65,8 @@ async function Stock({ params }: { params: Promise<{ branchCode: string }> }) {
                 </TableCell>
                 <TableCell aria-label="On hand" className="text-right tabular-nums">{r.onHand}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.reserved}</TableCell>
-                <TableCell className="text-right font-medium tabular-nums">{r.available}</TableCell>
+                <TableCell aria-label="Quarantined" className="text-right tabular-nums">{r.quarantined}</TableCell>
+                <TableCell aria-label="Available" className="text-right font-medium tabular-nums">{r.available}</TableCell>
               </TableRow>
             ))}
           </TableBody>

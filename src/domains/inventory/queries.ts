@@ -12,6 +12,7 @@ export type StockRow = {
   tracking: "SERIALIZED" | "QUANTITY";
   onHand: number;
   reserved: number;
+  quarantined: number;
   available: number;
 };
 
@@ -20,7 +21,7 @@ export async function getBranchStock(branchId: string): Promise<StockRow[]> {
   const { data } = await supabase
     .from("branch_inventory")
     .select(
-      "on_hand, reserved, product_variants(id, sku, ram_gb, storage_gb, color, tracking_method, product_models(name, brands(name)))",
+      "on_hand, reserved, quarantined, product_variants(id, sku, ram_gb, storage_gb, color, tracking_method, product_models(name, brands(name)))",
     )
     .eq("branch_id", branchId)
     .gt("on_hand", 0);
@@ -40,7 +41,8 @@ export async function getBranchStock(branchId: string): Promise<StockRow[]> {
           tracking: v.tracking_method,
           onHand: r.on_hand,
           reserved: r.reserved,
-          available: r.on_hand - r.reserved,
+          quarantined: r.quarantined,
+          available: r.on_hand - r.reserved - r.quarantined,
         },
       ];
     })
@@ -82,4 +84,45 @@ export async function getMovements(branchId: string, limit = 100): Promise<Movem
     reason: r.reason,
     actor: names.get(r.actor_id) ?? null,
   }));
+}
+
+export type QuarantineRow = {
+  key: string;
+  variantId: string;
+  deviceId: string | null;
+  sku: string;
+  label: string;
+  quantity: number;
+  identifiers: string[];
+};
+
+/** Returned stock waiting for inspection: one row per device, or one row per quantity product. */
+export async function getQuarantine(branchId: string): Promise<QuarantineRow[]> {
+  const supabase = await createClient();
+  const [{ data: balances }, { data: devices }] = await Promise.all([
+    supabase
+      .from("branch_inventory")
+      .select("variant_id, quarantined, product_variants(sku, tracking_method, product_models(name, brands(name)))")
+      .eq("branch_id", branchId)
+      .gt("quarantined", 0),
+    supabase.from("device_units").select("id, variant_id, device_identifiers(value)").eq("branch_id", branchId).eq("status", "QUARANTINE"),
+  ]);
+  return (balances ?? []).flatMap((b): QuarantineRow[] => {
+    const v = b.product_variants;
+    const label = `${v?.product_models?.brands?.name ?? ""} ${v?.product_models?.name ?? ""}`.trim();
+    if (v?.tracking_method === "SERIALIZED") {
+      return (devices ?? [])
+        .filter((d) => d.variant_id === b.variant_id)
+        .map((d) => ({
+          key: d.id,
+          variantId: b.variant_id,
+          deviceId: d.id,
+          sku: v.sku,
+          label,
+          quantity: 1,
+          identifiers: d.device_identifiers.map((i) => i.value),
+        }));
+    }
+    return [{ key: b.variant_id, variantId: b.variant_id, deviceId: null, sku: v?.sku ?? "", label, quantity: b.quarantined, identifiers: [] }];
+  });
 }

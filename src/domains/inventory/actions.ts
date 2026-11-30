@@ -29,3 +29,32 @@ export async function adjustStockAction(
     .single();
   return { ok: true, onHand: data?.on_hand ?? 0 };
 }
+
+export async function releaseQuarantineAction(
+  branchId: string,
+  input: { variantId: string; deviceId: string | null; quantity: number; restock: boolean; reason: string; key: string },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const parsed = z
+    .object({
+      variantId: z.uuid(),
+      deviceId: z.uuid().nullable(),
+      quantity: z.number().int().min(1),
+      restock: z.boolean(),
+      reason: z.string().trim().min(3, "Give a reason (at least 3 characters).").max(500),
+      key: z.string().min(8).max(100),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Some of the information is missing or invalid." };
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("release_quarantine", {
+    p_branch_id: z.uuid().parse(branchId),
+    p_variant_id: v.variantId,
+    p_device_unit_id: v.deviceId as string,
+    p_quantity: v.quantity,
+    p_restock: v.restock,
+    p_reason: v.reason,
+    p_idempotency_key: v.key,
+  });
+  return error ? { ok: false, error: toRpcError(error).message } : { ok: true };
+}

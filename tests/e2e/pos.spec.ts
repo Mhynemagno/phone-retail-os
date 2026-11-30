@@ -64,3 +64,46 @@ test("a salesperson from another branch can't open the receipt", async ({ page }
   await page.goto(receiptUrl);
   await expect(page.getByText("We couldn't find that page")).toBeVisible();
 });
+
+test("a returned phone waits in quarantine until inspected, then goes back to stock", async ({ page }) => {
+  await login(page, "manager.deira@demo.test");
+  await page.goto(receiptUrl);
+  await page.getByRole("button", { name: "Return items" }).click();
+  await page.getByLabel("Return quantity for SM-A055-4-64-BLK").fill("1");
+  await page.getByRole("radio", { name: "Tabby" }).click();
+  await page.getByLabel("Reason").fill("Screen fault");
+  await expect(page.getByRole("region", { name: "Return" })).toContainText("Refund AED 279.00");
+  await page.getByRole("button", { name: "Confirm return" }).click();
+  await expect(page.getByRole("main")).toContainText("Returned: 1");
+  await expect(page.getByRole("main")).toContainText("−AED 279.00");
+
+  await page.goto("/b/DXB-01/inventory");
+  const row = page.getByRole("row", { name: /SM-A055-4-64-BLK/ });
+  await expect(row.getByLabel("Quarantined")).toHaveText("1");
+  await expect(row.getByLabel("Available")).toHaveText("1"); // the returned phone isn't for sale yet
+
+  await page.goto("/b/DXB-01/inventory/quarantine");
+  const q = page.getByRole("row", { name: new RegExp(A05_IMEI) });
+  await q.getByLabel(/Reason for/).fill("Inspected, works fine");
+  await q.getByRole("button", { name: "Back to stock" }).click();
+  await expect(page.getByText("Nothing is waiting for inspection.")).toBeVisible();
+  await page.goto("/b/DXB-01/inventory");
+  await expect(page.getByRole("row", { name: /SM-A055-4-64-BLK/ }).getByLabel("Available")).toHaveText("2");
+});
+
+test("a manager voids a same-day sale and the stock comes back", async ({ page }) => {
+  await login(page, "manager.deira@demo.test");
+  await page.goto("/b/DXB-01/pos");
+  await scan(page, "6941812712345"); // Redmi 14C 4/128 box barcode
+  await page.getByRole("radio", { name: "Cash" }).click();
+  await page.getByRole("button", { name: "Add payment" }).click();
+  await page.getByRole("button", { name: "Complete sale" }).click();
+  await expect(page).toHaveURL(/\/sales\/[0-9a-f-]{36}$/);
+
+  await page.getByRole("button", { name: "Void sale" }).click();
+  await page.getByLabel("Void reason").fill("Customer changed their mind");
+  await page.getByRole("button", { name: "Confirm void" }).click();
+  await expect(page.getByRole("main")).toContainText("Voided");
+  await page.goto("/b/DXB-01/inventory");
+  await expect(page.getByRole("row", { name: /RM-14C-4-128-BLK/ }).getByLabel("On hand")).toHaveText("12");
+});

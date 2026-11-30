@@ -43,3 +43,44 @@ export async function completeSaleAction(
   }
   return { ok: true, saleId: data };
 }
+
+type Result = { ok: true } | { ok: false; error: string };
+const fail = (e: { message?: string } | null): Result => ({ ok: false, error: toRpcError(e).message });
+
+export async function processReturnAction(
+  saleId: string,
+  input: { items: Array<{ sale_item_id: string; quantity: number }>; methodId: string; amount: number; reference: string; reason: string; key: string },
+): Promise<Result> {
+  const parsed = z
+    .object({
+      items: z.array(z.object({ sale_item_id: uuid, quantity: z.number().int().min(1) })).min(1).max(50),
+      methodId: uuid,
+      amount: z.number().positive(),
+      reference: z.string().max(120),
+      reason: z.string().trim().min(3).max(500),
+      key: z.string().min(8).max(100),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Choose what to return, a refund method and a reason (3+ characters)." };
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("process_return", {
+    p_sale_id: uuid.parse(saleId),
+    p_items: v.items,
+    p_refunds: [{ method_id: v.methodId, amount: v.amount, ...(v.reference ? { reference: v.reference } : {}) }],
+    p_reason: v.reason,
+    p_idempotency_key: v.key,
+  });
+  return error ? fail(error) : { ok: true };
+}
+
+export async function voidSaleAction(saleId: string, reason: string, key: string): Promise<Result> {
+  if (reason.trim().length < 3) return { ok: false, error: "Give a reason (at least 3 characters)." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("void_sale", {
+    p_sale_id: uuid.parse(saleId),
+    p_reason: reason.trim(),
+    p_idempotency_key: z.string().min(8).max(100).parse(key),
+  });
+  return error ? fail(error) : { ok: true };
+}

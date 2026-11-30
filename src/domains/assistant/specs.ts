@@ -20,6 +20,10 @@ const SCHEMA = {
   ip_rating: z.string().min(1).max(10),
 } as const;
 
+/** Every spec field, for editing. Strict: a value that doesn't fit is an error, never silently dropped. */
+export const SPEC_FIELDS = SCHEMA;
+export const specsInput = z.object(SCHEMA).partial().strict();
+
 export type Specs = { [K in keyof typeof SCHEMA]?: z.infer<(typeof SCHEMA)[K]> };
 
 export function parseSpecs(raw: unknown): Specs {

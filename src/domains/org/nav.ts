@@ -6,6 +6,7 @@ export type NavItem = { href: string; label: string };
 const ITEMS: Array<NavItem & { needs: Permission[] }> = [
   { href: "", label: "Home", needs: [] },
   { href: "/inventory", label: "Inventory", needs: ["inventory.view"] },
+  { href: "/catalog", label: "Catalog", needs: ["inventory.view"] },
   { href: "/inventory/receive", label: "Receive", needs: ["inventory.receive"] },
   { href: "/inventory/adjust", label: "Adjust", needs: ["inventory.adjust"] },
   { href: "/assistant", label: "Assistant", needs: ["assistant.use"] },

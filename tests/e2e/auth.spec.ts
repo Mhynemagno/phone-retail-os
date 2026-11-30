@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { adminQuery, withUser } from "../db/client";
-import { login } from "./demo";
+import { login, resetDatabase } from "./demo";
+
+// This file changes seed data; restore it for the next spec file.
+test.afterAll(() => resetDatabase());
 
 const NOT_FOUND = "We couldn't find that page";
 

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DEMO_PASSWORD, login } from "./demo";
+import { DEMO_PASSWORD, login, resetDatabase } from "./demo";
+
+// This file changes seed data; restore it for the next spec file.
+test.afterAll(() => resetDatabase());
 
 // Serial: later tests change staff assignments that earlier tests read.
 test.describe.configure({ mode: "serial" });

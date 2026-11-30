@@ -2,7 +2,7 @@ import type { Permission } from "./permissions";
 
 export type NavItem = { href: string; label: string };
 
-// Hrefs are relative to /b/[branchCode] except /settings/*. `needs`: any one of these permissions.
+// Hrefs are relative to /b/[branchCode] except /settings/* and /central. `needs`: any one of these permissions.
 const ITEMS: Array<NavItem & { needs: Permission[] }> = [
   { href: "", label: "Home", needs: [] },
   { href: "/inventory", label: "Inventory", needs: ["inventory.view"] },
@@ -16,7 +16,7 @@ const ITEMS: Array<NavItem & { needs: Permission[] }> = [
     label: "Transfers",
     needs: ["transfers.request", "transfers.approve", "transfers.dispatch", "transfers.receive"],
   },
-  { href: "/reports", label: "Reports", needs: ["reports.view"] },
+  { href: "/central", label: "Business Central", needs: ["reports.view"] },
   { href: "/settings/staff", label: "Staff", needs: ["staff.manage"] },
   { href: "/settings/roles", label: "Roles", needs: ["roles.manage"] },
 ];

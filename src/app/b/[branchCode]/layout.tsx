@@ -37,7 +37,7 @@ async function BranchFrame({ params, children }: { params: Promise<{ branchCode:
         {items.map((item) => (
           <Link
             key={item.href}
-            href={item.href.startsWith("/settings") ? item.href : `${base}${item.href}`}
+            href={/^\/(settings|central)\b/.test(item.href) ? item.href : `${base}${item.href}`}
             className="rounded-md px-3 py-1.5 text-sm whitespace-nowrap hover:bg-muted"
           >
             {item.label}

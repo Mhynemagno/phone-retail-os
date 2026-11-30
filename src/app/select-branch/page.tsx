@@ -26,6 +26,11 @@ async function BranchPicker() {
         </div>
       ) : (
         <>
+          {ctx.permissions.includes("reports.view") && (
+            <Link href="/central" className="rounded-lg border p-3 font-medium hover:bg-muted">
+              Business Central <span className="block text-sm font-normal text-muted-foreground">Reports across your branches</span>
+            </Link>
+          )}
           <h2 className="text-sm font-medium text-muted-foreground">Choose a branch</h2>
           <ul aria-label="Branches" className="flex flex-col gap-2">
             {ctx.branches.map((b) => (

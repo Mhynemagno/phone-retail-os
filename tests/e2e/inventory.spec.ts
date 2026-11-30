@@ -8,8 +8,8 @@ test("a salesperson sees their branch's stock", async ({ page }) => {
   await login(page, "sales.deira@demo.test");
   await page.goto("/b/DXB-01/inventory");
   await expect(page.getByRole("heading", { name: "Stock" })).toBeVisible();
-  await expect(page.getByRole("row", { name: /RM-14C-4-128-BLK/ })).toContainText("12");
-  await expect(page.getByRole("row", { name: /RM-14C-8-256-GRN/ })).toContainText("5");
+  await expect(page.getByRole("row", { name: /RM-14C-4-128-BLK/ }).getByLabel("On hand")).toHaveText("12");
+  await expect(page.getByRole("row", { name: /RM-14C-8-256-GRN/ }).getByLabel("On hand")).toHaveText("5");
 });
 
 test("the movement history shows the opening stock", async ({ page }) => {

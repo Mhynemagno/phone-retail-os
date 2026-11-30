@@ -57,7 +57,7 @@ async function Stock({ params }: { params: Promise<{ branchCode: string }> }) {
                 <TableCell>
                   <Badge variant="outline">{r.tracking === "SERIALIZED" ? "Per device" : "Quantity"}</Badge>
                 </TableCell>
-                <TableCell className="text-right tabular-nums">{r.onHand}</TableCell>
+                <TableCell aria-label="On hand" className="text-right tabular-nums">{r.onHand}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.reserved}</TableCell>
                 <TableCell className="text-right font-medium tabular-nums">{r.available}</TableCell>
               </TableRow>

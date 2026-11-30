@@ -7,6 +7,7 @@ export type CatalogVariant = {
   sku: string;
   label: string;
   tracking: "SERIALIZED" | "QUANTITY";
+  imeiCount: number;
 };
 
 export type ReceiptLine = {
@@ -40,7 +41,7 @@ function variantLabel(v: {
   return `${v.product_models?.brands?.name ?? ""} ${v.product_models?.name ?? ""}${spec ? ` · ${spec}` : ""}`.trim();
 }
 
-const VARIANT_FIELDS = "id, model_id, sku, ram_gb, storage_gb, color, tracking_method, product_models(name, brands(name))";
+const VARIANT_FIELDS = "id, model_id, sku, ram_gb, storage_gb, color, tracking_method, imei_count, product_models(name, brands(name))";
 
 /** Active products of the company, for the "which product is this?" picker. */
 export async function getReceivableCatalog(): Promise<CatalogVariant[]> {
@@ -52,6 +53,7 @@ export async function getReceivableCatalog(): Promise<CatalogVariant[]> {
     sku: v.sku,
     label: variantLabel(v),
     tracking: v.tracking_method,
+    imeiCount: v.imei_count,
   }));
 }
 
@@ -79,13 +81,16 @@ export async function getReceipt(receiptId: string): Promise<Receipt | null> {
     .from("purchase_receipts")
     .select(
       `id, branch_id, status, supplier_name, reference, created_at,
-       purchase_receipt_lines(id, variant_id, quantity, unit_cost, created_at,
+       purchase_receipt_lines(id, variant_id, quantity, created_at,
          purchase_receipt_line_identifiers(type, value),
          product_variants(${VARIANT_FIELDS}))`,
     )
     .eq("id", receiptId)
     .maybeSingle();
   if (!r) return null;
+  // Costs come through receipt_line_costs(): visible while entering a draft, or with costs.view (decision D4).
+  const { data: costRows } = await supabase.rpc("receipt_line_costs", { p_receipt_id: receiptId });
+  const costs = new Map((costRows ?? []).map((c) => [c.line_id, c.unit_cost === null ? null : Number(c.unit_cost)]));
   return {
     id: r.id,
     branchId: r.branch_id,
@@ -102,7 +107,7 @@ export async function getReceipt(receiptId: string): Promise<Receipt | null> {
         label: l.product_variants ? variantLabel(l.product_variants) : "",
         tracking: l.product_variants?.tracking_method ?? "QUANTITY",
         quantity: l.quantity,
-        unitCost: l.unit_cost === null ? null : Number(l.unit_cost),
+        unitCost: costs.get(l.id) ?? null,
         identifiers: l.purchase_receipt_line_identifiers,
       })),
   };

@@ -11,7 +11,7 @@ describe("toRpcError", () => {
   });
 
   it("maps the receiving error codes", () => {
-    for (const code of ["duplicate_identifier", "invalid_identifier", "receipt_not_draft", "missing_cost"]) {
+    for (const code of ["duplicate_identifier", "invalid_identifier", "receipt_not_draft", "missing_cost", "tracking_method_locked"]) {
       expect(toRpcError({ message: code }).code).toBe(code);
     }
   });

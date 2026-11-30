@@ -1,23 +1,29 @@
 "use client";
 
 import { Camera, CameraOff } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ScanSource } from "@/domains/lookup/scan-gate";
 
-type Props = { onScan: (code: string, source: ScanSource) => void; disabled?: boolean };
+type Props = {
+  onScan: (code: string, source: ScanSource) => void;
+  disabled?: boolean;
+  /** Lets the parent return focus here after other actions, so the next wedge-scanner scan isn't lost. */
+  inputRef?: RefObject<HTMLInputElement | null>;
+};
 
 /**
  * USB/Bluetooth scanners in keyboard mode "type" the code and press Enter into the focused input.
  * The camera (HTTPS or localhost only) is loaded on demand.
  */
-export function ScanInput({ onScan, disabled }: Props) {
+export function ScanInput({ onScan, disabled, inputRef: externalRef }: Props) {
   const [value, setValue] = useState("");
   const [camera, setCamera] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const ownRef = useRef<HTMLInputElement>(null);
+  const inputRef = externalRef ?? ownRef;
   const videoRef = useRef<HTMLVideoElement>(null);
   const onScanRef = useRef(onScan);
   useEffect(() => {

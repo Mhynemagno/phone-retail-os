@@ -19,6 +19,7 @@ import {
   mapIdentifierAction,
   removeLineAction,
   setLineAction,
+  type LookupResult,
 } from "./actions";
 import type { CatalogVariant, Receipt } from "./queries";
 import { ScanInput } from "./scan-input";
@@ -30,6 +31,9 @@ type Picker = {
   scanned: ClassifiedIdentifier;
   canRemember: boolean;
 };
+
+/** The newest phone line, so a dual-SIM phone's 2nd IMEI can attach to it even before the page refreshes. */
+type OpenPhone = { lineId: string; variantId: string; tac: string };
 
 const REMEMBER_KIND = { IMEI: "TAC", GTIN: "GTIN", TEXT: "MODEL_NUMBER" } as const;
 
@@ -46,6 +50,14 @@ function beep(ok: boolean) {
   }
 }
 
+/** Does a looked-up IMEI fit the product whose box was just scanned? Unknown TACs are trusted to the box. */
+function fitsProduct(r: LookupResult, variantId: string) {
+  if (r.match === "none") return true;
+  if (r.match === "variant") return r.variant_id === variantId;
+  if (r.match === "model") return r.variant_ids.includes(variantId);
+  return false;
+}
+
 export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Receipt; catalog: CatalogVariant[]; branchCode: string }) {
   const router = useRouter();
   const byId = useMemo(() => new Map(catalog.map((v) => [v.id, v])), [catalog]);
@@ -53,18 +65,34 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
   const [picker, setPicker] = useState<Picker | null>(null);
   const [choice, setChoice] = useState("");
   const [remember, setRemember] = useState(false);
-  const [pendingSerial, setPendingSerial] = useState<string | null>(null); // box barcode scanned; waiting for its IMEI
+  const [pending, setPendingState] = useState<string | null>(null);
+  const [commitKey] = useState(() => crypto.randomUUID());
   const gate = useRef(createScanGate());
   const queue = useRef(Promise.resolve());
-  const commitKey = useRef(crypto.randomUUID());
+  const scanRef = useRef<HTMLInputElement>(null);
+  // Refs read by queued tasks at run time (not at queue time), so they never act on stale state.
+  const pendingRef = useRef<string | null>(null); // a box of a per-device product was scanned; waiting for its IMEI/serial
+  const openPhoneRef = useRef<OpenPhone | null>(null);
+  const pickerOpenRef = useRef(false);
   const linesRef = useRef(receipt.lines);
+  const fieldRefs = useRef(new Map<string, { qty?: HTMLInputElement | null; cost?: HTMLInputElement | null }>());
   useEffect(() => {
     linesRef.current = receipt.lines;
   }, [receipt.lines]);
 
+  const setPending = useCallback((variantId: string | null) => {
+    pendingRef.current = variantId;
+    setPendingState(variantId);
+  }, []);
+
   // Scans and edits run one at a time, in order, so fast scanning never races itself.
   const enqueue = useCallback((task: () => Promise<void>) => {
-    queue.current = queue.current.then(task).catch(() => setFeedback({ ok: false, text: "Something went wrong. Please try again." }));
+    queue.current = queue.current
+      .then(task)
+      .catch(() => setFeedback({ ok: false, text: "Something went wrong. Please try again." }))
+      .finally(() => {
+        if (!pickerOpenRef.current) scanRef.current?.focus();
+      });
   }, []);
 
   const report = useCallback((ok: boolean, text: string) => {
@@ -72,73 +100,121 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
     beep(ok);
   }, []);
 
-  const add = useCallback(
-    async (variantId: string, scanned: ClassifiedIdentifier) => {
+  /** Add one physical unit (with its identifiers) or one more of a quantity product. */
+  const addUnit = useCallback(
+    async (variantId: string, identifiers: string[]) => {
       const v = byId.get(variantId);
       if (!v) return report(false, "That product isn't in the catalog.");
-      let identifiers: string[] = [];
-      if (v.tracking === "SERIALIZED") {
-        if (scanned.kind !== "IMEI") {
-          setPendingSerial(variantId);
-          return report(true, `Now scan the IMEI of this ${v.label}.`);
-        }
-        identifiers = [scanned.value];
-      }
       const cost = linesRef.current.find((l) => l.variantId === variantId)?.unitCost ?? null;
-      const res = await addItemAction(receipt.id, variantId, identifiers, v.tracking === "QUANTITY" ? cost : null);
+      const res = await addItemAction(receipt.id, variantId, identifiers, cost);
       if (!res.ok) return report(false, res.error);
+      openPhoneRef.current =
+        v.tracking === "SERIALIZED" && v.imeiCount === 2 && identifiers.length === 1 && /^\d{15}$/.test(identifiers[0])
+          ? { lineId: res.data, variantId, tac: identifiers[0].slice(0, 8) }
+          : null;
       report(true, `Added ${v.label}${identifiers[0] ? ` (${identifiers[0]})` : ""}.`);
       router.refresh();
     },
     [byId, receipt.id, report, router],
   );
 
+  /** A product was identified from a scan: per-device products need their IMEI/serial; quantity products just count. */
+  const receive = useCallback(
+    async (variantId: string, scanned: ClassifiedIdentifier) => {
+      const v = byId.get(variantId);
+      if (!v) return report(false, "That product isn't in the catalog.");
+      if (v.tracking === "SERIALIZED" && scanned.kind !== "IMEI") {
+        setPending(variantId);
+        return report(true, `Now scan the ${v.imeiCount === 0 ? "serial number" : "IMEI"} of this ${v.label}.`);
+      }
+      await addUnit(variantId, v.tracking === "SERIALIZED" ? [scanned.value] : []);
+    },
+    [addUnit, byId, report, setPending],
+  );
+
+  const handle = useCallback(
+    async (scanned: ClassifiedIdentifier) => {
+      const pendingId = pendingRef.current;
+      if (pendingId) {
+        const product = byId.get(pendingId);
+        if (scanned.kind === "TEXT") {
+          setPending(null);
+          return addUnit(pendingId, [scanned.value]); // serial number for the box just scanned
+        }
+        if (scanned.kind === "IMEI") {
+          const res = await lookupAction(scanned.value);
+          if (!res.ok) return report(false, res.error);
+          if (res.data.match === "device") return report(false, `Already in stock (${scanned.value}).`);
+          if (!fitsProduct(res.data, pendingId)) {
+            return report(false, `This IMEI belongs to a different model than the ${product?.label ?? "box"} you scanned.`);
+          }
+          setPending(null);
+          return addUnit(pendingId, [scanned.value]);
+        }
+        setPending(null); // another box: start over with it
+      }
+
+      // A dual-SIM phone's 2nd IMEI attaches to the phone just scanned (same TAC).
+      const open = openPhoneRef.current;
+      if (open && scanned.kind === "IMEI" && scanned.tac === open.tac) {
+        openPhoneRef.current = null;
+        const res = await addIdentifierAction(open.lineId, scanned.value);
+        if (!res.ok) return report(false, res.error);
+        report(true, `Added 2nd IMEI (${scanned.value}).`);
+        return router.refresh();
+      }
+
+      const res = await lookupAction(scanned.value);
+      if (!res.ok) return report(false, res.error);
+      const r = res.data;
+      if (r.match === "device") return report(false, `Already in stock (${scanned.value}).`);
+      if (r.match === "variant") return receive(r.variant_id, scanned);
+      const variants =
+        r.match === "model"
+          ? r.variant_ids.flatMap((id) => byId.get(id) ?? [])
+          : catalog.filter((v) => scanned.kind !== "IMEI" || (v.tracking === "SERIALIZED" && v.imeiCount > 0));
+      setChoice("");
+      setRemember(false);
+      pickerOpenRef.current = true;
+      setPicker({
+        title: r.match === "model" ? "Which product is this?" : "We don't know this code yet",
+        description:
+          r.match === "model"
+            ? "This model comes in several versions. Choose the one on the box."
+            : `Choose the product for ${scanned.value}. Tick "Remember" so it's recognised next time.`,
+        variants,
+        scanned,
+        canRemember: r.match === "none",
+      });
+    },
+    [addUnit, byId, catalog, receive, report, router, setPending],
+  );
+
   const onScan = useCallback(
     (raw: string, source: ScanSource) => {
       const code = normalizeScan(raw);
-      if (!code || !gate.current.accept(code, source)) return;
-      enqueue(async () => {
-        const scanned = classifyIdentifier(code);
-        if (pendingSerial && scanned.kind === "IMEI") {
-          setPendingSerial(null);
-          return add(pendingSerial, scanned);
-        }
-        const res = await lookupAction(scanned.value);
-        if (!res.ok) return report(false, res.error);
-        const r = res.data;
-        if (r.match === "device") return report(false, `Already in stock (${scanned.value}).`);
-        if (r.match === "variant") return add(r.variant_id, scanned);
-        const variants =
-          r.match === "model"
-            ? r.variant_ids.flatMap((id) => byId.get(id) ?? [])
-            : catalog.filter((v) => scanned.kind !== "IMEI" || v.tracking === "SERIALIZED");
-        setChoice("");
-        setRemember(false);
-        setPicker({
-          title: r.match === "model" ? "Which product is this?" : "We don't know this code yet",
-          description:
-            r.match === "model"
-              ? "This model comes in several versions. Choose the one on the box."
-              : `Choose the product for ${scanned.value}. Tick "Remember" so it's recognised next time.`,
-          variants,
-          scanned,
-          canRemember: r.match === "none",
-        });
-      });
+      if (!code || (source === "camera" && pickerOpenRef.current) || !gate.current.accept(code, source)) return;
+      enqueue(() => handle(classifyIdentifier(code)));
     },
-    [add, byId, catalog, enqueue, pendingSerial, report],
+    [enqueue, handle],
   );
+
+  function closePicker() {
+    pickerOpenRef.current = false;
+    setPicker(null);
+    scanRef.current?.focus();
+  }
 
   function confirmPicker() {
     if (!picker || !choice) return;
     const { scanned, canRemember } = picker;
-    setPicker(null);
+    closePicker();
     enqueue(async () => {
       if (canRemember && remember) {
         const mapped = await mapIdentifierAction(REMEMBER_KIND[scanned.kind], scanned.value, choice);
         if (!mapped.ok) report(false, mapped.error);
       }
-      await add(choice, scanned);
+      await receive(choice, scanned);
     });
   }
 
@@ -150,11 +226,36 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
     });
   }
 
+  /** Save a line's quantity and cost together, reading both fields when the save runs. */
+  function saveLine(lineId: string, quantity: number) {
+    mutate(() => {
+      const f = fieldRefs.current.get(lineId);
+      const qty = f?.qty ? Number(f.qty.value) : quantity;
+      const costText = f?.cost?.value ?? "";
+      const cost = costText === "" ? null : Number(costText);
+      if (!Number.isInteger(qty) || qty < 0 || (cost !== null && !Number.isFinite(cost))) {
+        return Promise.resolve({ ok: false, error: "Enter a whole quantity and a valid cost." });
+      }
+      return setLineAction(lineId, qty, cost);
+    });
+  }
+
   const units = receipt.lines.reduce((n, l) => n + l.quantity, 0);
+  const pendingProduct = pending ? byId.get(pending) : null;
 
   return (
     <div className="flex flex-col gap-4">
-      <ScanInput onScan={onScan} />
+      <ScanInput onScan={onScan} inputRef={scanRef} />
+      {pendingProduct && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm">
+          <span>
+            Waiting for the IMEI or serial number of <strong>{pendingProduct.label}</strong>.
+          </span>
+          <Button type="button" size="sm" variant="outline" onClick={() => setPending(null)}>
+            Cancel
+          </Button>
+        </div>
+      )}
       {feedback &&
         (feedback.ok ? (
           <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">
@@ -196,7 +297,7 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
                       {line.tracking === "SERIALIZED" && imeis.length === 1 && line.identifiers.length === 1 && (
                         <Input
                           aria-label={`Second IMEI for ${imeis[0].value}`}
-                          placeholder="Dual SIM? Scan 2nd IMEI"
+                          placeholder="Dual SIM? 2nd IMEI"
                           className="h-7 max-w-56 text-xs"
                           onKeyDown={(e) => {
                             if (e.key !== "Enter") return;
@@ -209,23 +310,42 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
                       )}
                     </div>
                   </TableCell>
-                  <TableCell aria-label="Quantity" className="text-right tabular-nums">
-                    {line.quantity}
+                  <TableCell className="text-right tabular-nums">
+                    {line.tracking === "QUANTITY" ? (
+                      <Input
+                        aria-label={`Quantity for ${line.sku}`}
+                        ref={(el) => {
+                          fieldRefs.current.set(line.id, { ...fieldRefs.current.get(line.id), qty: el });
+                        }}
+                        type="number"
+                        min={0}
+                        step="1"
+                        className="ml-auto h-8 w-20 text-right"
+                        defaultValue={line.quantity}
+                        key={`${line.id}-q-${line.quantity}`}
+                        onBlur={(e) => {
+                          if (Number(e.currentTarget.value) !== line.quantity) saveLine(line.id, line.quantity);
+                        }}
+                      />
+                    ) : (
+                      <span aria-label="Quantity">{line.quantity}</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Input
                       aria-label={`Unit cost for ${line.sku}`}
+                      ref={(el) => {
+                        fieldRefs.current.set(line.id, { ...fieldRefs.current.get(line.id), cost: el });
+                      }}
                       type="number"
                       min={0}
                       step="0.01"
                       className="h-8 w-28"
                       defaultValue={line.unitCost ?? ""}
-                      key={`${line.id}-${line.unitCost}`}
+                      key={`${line.id}-c-${line.unitCost}`}
                       onBlur={(e) => {
-                        const next = e.currentTarget.value === "" ? null : Number(e.currentTarget.value);
-                        if (next !== line.unitCost && (next === null || Number.isFinite(next))) {
-                          mutate(() => setLineAction(line.id, line.quantity, next));
-                        }
+                        const text = e.currentTarget.value;
+                        if ((text === "" ? null : Number(text)) !== line.unitCost) saveLine(line.id, line.quantity);
                       }}
                     />
                   </TableCell>
@@ -253,7 +373,7 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
           disabled={receipt.lines.length === 0}
           onClick={() =>
             enqueue(async () => {
-              const res = await commitReceiptAction(receipt.id, commitKey.current);
+              const res = await commitReceiptAction(receipt.id, commitKey);
               if (!res.ok) return report(false, res.error);
               router.push(`/b/${encodeURIComponent(branchCode)}/inventory`);
             })
@@ -276,7 +396,7 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
         </Button>
       </div>
 
-      <Dialog open={!!picker} onOpenChange={(open) => !open && setPicker(null)}>
+      <Dialog open={!!picker} onOpenChange={(open) => !open && closePicker()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{picker?.title}</DialogTitle>

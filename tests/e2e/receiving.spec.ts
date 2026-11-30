@@ -10,6 +10,9 @@ const S24_IMEI = makeImei("35098765", "100001"); // TAC maps to Galaxy S24 (one 
 const A16_IMEI_1 = makeImei("35012345", "100002"); // TAC maps to Galaxy A16 (two variants)
 const A16_IMEI_2 = makeImei("35012345", "100003");
 const REDMI_GTIN = "6941812712345"; // box barcode of RM-14C-4-128-BLK
+const REDMI_8_GTIN = "6941812798765"; // box barcode of RM-14C-8-256-GRN
+const S24_GTIN = "8806095123456"; // box barcode of SM-S921-8-256-GRY
+const WATCH_GTIN = "8806095654321"; // box barcode of SM-L310-44-GRN (serial number, no IMEI)
 
 async function startSession(page: Page) {
   await page.goto("/b/DXB-02/inventory/receive");
@@ -57,9 +60,9 @@ test("scenario 2: a dual-SIM phone is one device with two IMEIs", async ({ page 
   await expect(dialog).toContainText("Which product is this?");
   await dialog.getByRole("radio", { name: /SM-A165-4-128-BLK/ }).click();
   await dialog.getByRole("button", { name: "Add" }).click();
-  const second = page.getByLabel(/Second IMEI/);
-  await second.fill(A16_IMEI_2);
-  await second.press("Enter");
+  await expect(page.getByRole("row", { name: /SM-A165-4-128-BLK/ })).toContainText(A16_IMEI_1);
+  await scan(page, A16_IMEI_2); // the 2nd IMEI from the box, into the main scan box
+  await expect(page.getByRole("row", { name: /SM-A165/ })).toHaveCount(1);
   const row = page.getByRole("row", { name: /SM-A165-4-128-BLK/ });
   await expect(row).toContainText(A16_IMEI_1);
   await expect(row).toContainText(A16_IMEI_2);
@@ -73,7 +76,7 @@ test("scenario 3: three scans of a quantity product add three units", async ({ p
   await startSession(page);
   for (let i = 0; i < 3; i++) {
     await scan(page, REDMI_GTIN);
-    await expect(page.getByRole("row", { name: /RM-14C-4-128-BLK/ }).getByLabel("Quantity")).toHaveText(String(i + 1));
+    await expect(page.getByLabel("Quantity for RM-14C-4-128-BLK")).toHaveValue(String(i + 1));
   }
   await page.getByLabel(/Unit cost/).fill("230");
   await page.getByLabel(/Unit cost/).blur();
@@ -89,8 +92,46 @@ test("an unknown barcode is mapped once and then recognised", async ({ page }) =
   await dialog.getByRole("radio", { name: /RM-14C-8-256-GRN/ }).click();
   await dialog.getByRole("checkbox", { name: /Remember this code/ }).click();
   await dialog.getByRole("button", { name: "Add" }).click();
-  await expect(page.getByRole("row", { name: /RM-14C-8-256-GRN/ }).getByLabel("Quantity")).toHaveText("1");
+  await expect(page.getByLabel("Quantity for RM-14C-8-256-GRN")).toHaveValue("1");
   await scan(page, "9999999999994");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("row", { name: /RM-14C-8-256-GRN/ }).getByLabel("Quantity")).toHaveText("2");
+  await expect(page.getByLabel("Quantity for RM-14C-8-256-GRN")).toHaveValue("2");
+});
+
+test("a whole carton can be received by typing the quantity", async ({ page }) => {
+  await startSession(page);
+  await scan(page, REDMI_8_GTIN);
+  const qty = page.getByLabel("Quantity for RM-14C-8-256-GRN");
+  await expect(qty).toHaveValue("1");
+  await qty.fill("10");
+  await page.getByLabel(/Unit cost/).fill("320");
+  await page.getByLabel(/Unit cost/).blur();
+  await confirm(page);
+  await expect(page.getByRole("row", { name: /RM-14C-8-256-GRN/ }).getByLabel("On hand")).toHaveText("10");
+});
+
+test("an IMEI that doesn't match the box just scanned is refused", async ({ page }) => {
+  await startSession(page);
+  await scan(page, S24_GTIN);
+  await expect(page.getByText(/Waiting for the IMEI or serial number/)).toBeVisible();
+  await scan(page, makeImei("35012345", "100009")); // a Galaxy A16, not an S24
+  await expect(page.getByRole("alert").filter({ hasText: "different model" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /SM-/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText(/Waiting for the IMEI or serial number/)).toHaveCount(0);
+
+  await scan(page, S24_GTIN);
+  await scan(page, makeImei("35098765", "100004"));
+  await expect(page.getByRole("row", { name: /SM-S921-8-256-GRY/ })).toContainText(makeImei("35098765", "100004"));
+});
+
+test("a product tracked by serial number is received by its serial", async ({ page }) => {
+  await startSession(page);
+  await scan(page, WATCH_GTIN);
+  await scan(page, "RFAW12345XY");
+  await expect(page.getByRole("row", { name: /SM-L310-44-GRN/ })).toContainText("RFAW12345XY");
+  await page.getByLabel(/Unit cost/).fill("780");
+  await page.getByLabel(/Unit cost/).blur();
+  await confirm(page);
+  await expect(page.getByRole("row", { name: /SM-L310-44-GRN/ }).getByLabel("On hand")).toHaveText("1");
 });

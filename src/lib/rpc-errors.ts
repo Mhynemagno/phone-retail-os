@@ -11,7 +11,8 @@ export type RpcErrorCode =
   | "duplicate_identifier"
   | "invalid_identifier"
   | "receipt_not_draft"
-  | "missing_cost";
+  | "missing_cost"
+  | "tracking_method_locked";
 
 const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   forbidden: "You don't have permission to do that.",
@@ -26,6 +27,7 @@ const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   invalid_identifier: "That doesn't look like a valid IMEI or serial number.",
   receipt_not_draft: "This receiving session is already closed.",
   missing_cost: "Enter a purchase cost for every line before confirming.",
+  tracking_method_locked: "This product already has stock or open receipts, so its tracking can't be changed.",
   unknown: "Something went wrong. Please try again.",
 };
 

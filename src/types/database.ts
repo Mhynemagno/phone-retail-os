@@ -391,14 +391,14 @@ isOneToOne: false
                   ]
                 },"product_variants": {
                   Row: {
-                    "color": string | null,"condition": string,"created_at": string,"default_price": number,"id": string,"is_active": boolean,"model_id": string,"organization_id": string,"ram_gb": number | null,"region": string | null,"sku": string,"spec_overrides": NonNullable<Json>,"storage_gb": number | null,"tracking_method": Database["public"]['Enums']["tracking_method"],"updated_at": string
+                    "color": string | null,"condition": string,"created_at": string,"default_price": number,"id": string,"imei_count": number,"is_active": boolean,"model_id": string,"organization_id": string,"ram_gb": number | null,"region": string | null,"sku": string,"spec_overrides": NonNullable<Json>,"storage_gb": number | null,"tracking_method": Database["public"]['Enums']["tracking_method"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "color"?: string | null,"condition"?: string,"created_at"?: string,"default_price": number,"id"?: string,"is_active"?: boolean,"model_id": string,"organization_id"?: string,"ram_gb"?: number | null,"region"?: string | null,"sku": string,"spec_overrides"?: NonNullable<Json>,"storage_gb"?: number | null,"tracking_method": Database["public"]['Enums']["tracking_method"],"updated_at"?: string
+                    "color"?: string | null,"condition"?: string,"created_at"?: string,"default_price": number,"id"?: string,"imei_count"?: number,"is_active"?: boolean,"model_id": string,"organization_id"?: string,"ram_gb"?: number | null,"region"?: string | null,"sku": string,"spec_overrides"?: NonNullable<Json>,"storage_gb"?: number | null,"tracking_method": Database["public"]['Enums']["tracking_method"],"updated_at"?: string
                   }
                   Update: {
-                    "color"?: string | null,"condition"?: string,"created_at"?: string,"default_price"?: number,"id"?: string,"is_active"?: boolean,"model_id"?: string,"organization_id"?: string,"ram_gb"?: number | null,"region"?: string | null,"sku"?: string,"spec_overrides"?: NonNullable<Json>,"storage_gb"?: number | null,"tracking_method"?: Database["public"]['Enums']["tracking_method"],"updated_at"?: string
+                    "color"?: string | null,"condition"?: string,"created_at"?: string,"default_price"?: number,"id"?: string,"imei_count"?: number,"is_active"?: boolean,"model_id"?: string,"organization_id"?: string,"ram_gb"?: number | null,"region"?: string | null,"sku"?: string,"spec_overrides"?: NonNullable<Json>,"storage_gb"?: number | null,"tracking_method"?: Database["public"]['Enums']["tracking_method"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -662,6 +662,11 @@ isOneToOne: false
 "my_access":
 { Args: Record<PropertyKey, never>; Returns: {
               "branch_ids": (string)[],"permissions": (string)[],"scope": Database["public"]['Enums']["branch_scope"]
+            }[]
+                           },
+"receipt_line_costs":
+{ Args: { "p_receipt_id": string }; Returns: {
+              "line_id": string,"unit_cost": number
             }[]
                            },
 "remove_receipt_line":

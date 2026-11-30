@@ -83,6 +83,14 @@ begin
     (demo, redmi, 'RM-14C-4-128-BLK', 4, 128, 'Midnight Black', 'QUANTITY', 349),
     (demo, redmi, 'RM-14C-8-256-GRN', 8, 256, 'Sage Green', 'QUANTITY', 449),
     (demo, ip15, 'IP15-128-BLK', 6, 128, 'Black', 'SERIALIZED', 2999);
+  update public.product_variants set imei_count = 2 where organization_id = demo and sku like 'SM-A165-%'; -- dual SIM
+
+  -- A per-device product identified by serial number only (no IMEI).
+  insert into public.product_models (id, organization_id, brand_id, name, release_year)
+  values (gen_random_uuid(), demo, samsung, 'Galaxy Watch7', 2024);
+  insert into public.product_variants (organization_id, model_id, sku, storage_gb, color, tracking_method, imei_count, default_price)
+  select demo, id, 'SM-L310-44-GRN', 32, 'Green', 'SERIALIZED', 0, 1099
+  from public.product_models where organization_id = demo and name = 'Galaxy Watch7';
 
   -- Local lookup data (fictional codes): IMEI TACs -> models, retail-box GTINs -> variants.
   insert into public.device_tacs (organization_id, tac, model_id) values
@@ -90,7 +98,8 @@ begin
     (demo, '35098765', s24);  -- Galaxy S24 has one variant: resolves directly
   insert into public.product_identifiers (organization_id, variant_id, type, value)
   select demo, pv.id, 'GTIN', codes.gtin
-  from (values ('RM-14C-4-128-BLK', '6941812712345'), ('RM-14C-8-256-GRN', '6941812798765')) as codes(sku, gtin)
+  from (values ('RM-14C-4-128-BLK', '6941812712345'), ('RM-14C-8-256-GRN', '6941812798765'),
+               ('SM-S921-8-256-GRY', '8806095123456'), ('SM-L310-44-GRN', '8806095654321')) as codes(sku, gtin)
   join public.product_variants pv on pv.organization_id = demo and pv.sku = codes.sku;
 
   -- Opening stock for quantity-tracked Redmi phones, with costs and OPENING ledger movements.

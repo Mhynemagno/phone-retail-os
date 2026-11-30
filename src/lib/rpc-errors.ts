@@ -7,7 +7,11 @@ export type RpcErrorCode =
   | "tracking_method_mismatch"
   | "not_found"
   | "last_owner"
-  | "role_in_use";
+  | "role_in_use"
+  | "duplicate_identifier"
+  | "invalid_identifier"
+  | "receipt_not_draft"
+  | "missing_cost";
 
 const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   forbidden: "You don't have permission to do that.",
@@ -18,6 +22,10 @@ const MESSAGES: Record<RpcErrorCode | "unknown", string> = {
   not_found: "We couldn't find that.",
   last_owner: "The company must keep at least one active Owner.",
   role_in_use: "This role is still assigned to staff. Move them to another role first.",
+  duplicate_identifier: "That IMEI or serial number is already in stock or already scanned.",
+  invalid_identifier: "That doesn't look like a valid IMEI or serial number.",
+  receipt_not_draft: "This receiving session is already closed.",
+  missing_cost: "Enter a purchase cost for every line before confirming.",
   unknown: "Something went wrong. Please try again.",
 };
 

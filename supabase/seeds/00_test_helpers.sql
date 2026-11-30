@@ -164,3 +164,19 @@ begin
 end;
 $$;
 grant execute on all functions in schema tests to anon, authenticated;
+
+-- Fictional Luhn-valid IMEI: 8-digit TAC + 6-digit serial + check digit.
+create or replace function tests.imei(p_tac text, p_serial text)
+returns text language plpgsql
+as $$
+declare
+  v_body text := p_tac || p_serial;
+  c int;
+begin
+  for c in 0..9 loop
+    if app.imei_valid(v_body || c) then return v_body || c; end if;
+  end loop;
+  return null;
+end;
+$$;
+grant execute on all functions in schema tests to anon, authenticated;

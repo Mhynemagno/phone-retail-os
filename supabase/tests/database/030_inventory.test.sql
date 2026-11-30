@@ -12,9 +12,9 @@ select throws_ok($$ update public.branch_inventory set on_hand = 1, reserved = 2
 -- Device identifiers ----------------------------------------------------------------------------
 select lives_ok($$ insert into public.device_identifiers (organization_id, device_unit_id, type, value) values
   ('aaaaaaaa-0000-0000-0000-000000000000', 'aaaaaaaa-0000-0000-0000-0000000de001', 'IMEI', '012345678901237'),
-  ('aaaaaaaa-0000-0000-0000-000000000000', 'aaaaaaaa-0000-0000-0000-0000000de001', 'IMEI', '356789012345670') $$,
+  ('aaaaaaaa-0000-0000-0000-000000000000', 'aaaaaaaa-0000-0000-0000-0000000de001', 'IMEI', '356789012345672') $$,
   'dual-SIM device gets two IMEIs');
-select is((select count(distinct device_unit_id)::int from public.device_identifiers), 1, 'two IMEIs, one physical device');
+select is((select count(distinct device_unit_id)::int from public.device_identifiers where organization_id = 'aaaaaaaa-0000-0000-0000-000000000000'), 1, 'two IMEIs, one physical device');
 select is((select value from public.device_identifiers where value like '0%'), '012345678901237', 'IMEI leading zero preserved');
 select throws_ok($$ insert into public.device_identifiers (organization_id, device_unit_id, type, value) values
   ('aaaaaaaa-0000-0000-0000-000000000000', 'aaaaaaaa-0000-0000-0000-0000000de003', 'IMEI', '012345678901237') $$,

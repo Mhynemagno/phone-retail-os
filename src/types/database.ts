@@ -441,6 +441,84 @@ isOneToOne: false
       referencedColumns: ["organization_id","id"]
     }
                   ]
+                },"purchase_receipt_line_identifiers": {
+                  Row: {
+                    "id": string,"line_id": string,"organization_id": string,"receipt_id": string,"type": Database["public"]['Enums']["identifier_type"],"value": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"line_id": string,"organization_id": string,"receipt_id": string,"type": Database["public"]['Enums']["identifier_type"],"value": string
+                  }
+                  Update: {
+                    "id"?: string,"line_id"?: string,"organization_id"?: string,"receipt_id"?: string,"type"?: Database["public"]['Enums']["identifier_type"],"value"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_receipt_line_identifie_organization_id_receipt_id_fkey"
+      columns: ["organization_id","receipt_id"]
+isOneToOne: false
+      referencedRelation: "purchase_receipts"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "purchase_receipt_line_identifiers_organization_id_line_id_fkey"
+      columns: ["organization_id","line_id"]
+isOneToOne: false
+      referencedRelation: "purchase_receipt_lines"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },"purchase_receipt_lines": {
+                  Row: {
+                    "created_at": string,"id": string,"organization_id": string,"quantity": number,"receipt_id": string,"unit_cost": number | null,"variant_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"organization_id": string,"quantity": number,"receipt_id": string,"unit_cost"?: number | null,"variant_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"organization_id"?: string,"quantity"?: number,"receipt_id"?: string,"unit_cost"?: number | null,"variant_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_receipt_lines_organization_id_receipt_id_fkey"
+      columns: ["organization_id","receipt_id"]
+isOneToOne: false
+      referencedRelation: "purchase_receipts"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "purchase_receipt_lines_organization_id_variant_id_fkey"
+      columns: ["organization_id","variant_id"]
+isOneToOne: false
+      referencedRelation: "product_variants"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },"purchase_receipts": {
+                  Row: {
+                    "branch_id": string,"committed_at": string | null,"committed_by": string | null,"created_at": string,"created_by": string,"id": string,"idempotency_key": string | null,"organization_id": string,"reference": string | null,"status": Database["public"]['Enums']["receipt_status"],"supplier_name": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"committed_at"?: string | null,"committed_by"?: string | null,"created_at"?: string,"created_by": string,"id"?: string,"idempotency_key"?: string | null,"organization_id": string,"reference"?: string | null,"status"?: Database["public"]['Enums']["receipt_status"],"supplier_name"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string,"committed_at"?: string | null,"committed_by"?: string | null,"created_at"?: string,"created_by"?: string,"id"?: string,"idempotency_key"?: string | null,"organization_id"?: string,"reference"?: string | null,"status"?: Database["public"]['Enums']["receipt_status"],"supplier_name"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_receipts_organization_id_branch_id_fkey"
+      columns: ["organization_id","branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "purchase_receipts_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"role_permissions": {
                   Row: {
                     "organization_id": string,"permission_key": string,"role_id": string
@@ -551,11 +629,26 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "adjust_stock":
+            "add_receipt_identifier":
+{ Args: { "p_identifier": string,"p_line_id": string }; Returns: undefined
+                           },
+"add_receipt_item":
+{ Args: { "p_identifiers": (string)[],"p_receipt_id": string,"p_unit_cost": number,"p_variant_id": string }; Returns: string
+                           },
+"adjust_stock":
 { Args: { "p_branch_id": string,"p_idempotency_key": string,"p_qty_delta": number,"p_reason": string,"p_variant_id": string }; Returns: string
                            },
 "assign_staff":
 { Args: { "p_branch_ids": (string)[],"p_is_active": boolean,"p_role_id": string,"p_user_id": string }; Returns: undefined
+                           },
+"cancel_receipt":
+{ Args: { "p_receipt_id": string }; Returns: undefined
+                           },
+"commit_receipt":
+{ Args: { "p_idempotency_key": string,"p_receipt_id": string }; Returns: string
+                           },
+"create_receipt":
+{ Args: { "p_branch_id": string,"p_reference": string,"p_supplier_name": string }; Returns: string
                            },
 "delete_role":
 { Args: { "p_role_id": string }; Returns: undefined
@@ -565,12 +658,18 @@ isOneToOne: false
               "branch_ids": (string)[],"permissions": (string)[],"scope": Database["public"]['Enums']["branch_scope"]
             }[]
                            },
+"remove_receipt_line":
+{ Args: { "p_line_id": string }; Returns: undefined
+                           },
 "save_role":
 { Args: { "p_branch_scope": Database["public"]['Enums']["branch_scope"],"p_description": string,"p_max_discount_pct": number,"p_name": string,"p_permissions": (string)[],"p_role_id": string }; Returns: string
+                           },
+"set_receipt_line":
+{ Args: { "p_line_id": string,"p_quantity": number,"p_unit_cost": number }; Returns: undefined
                            }
           }
           Enums: {
-            "branch_scope": "SINGLE"|"MULTIPLE"|"ALL","device_status": "IN_STOCK"|"RESERVED"|"IN_TRANSIT"|"SOLD"|"QUARANTINE"|"DAMAGED"|"WRITTEN_OFF","identifier_type": "IMEI"|"SERIAL"|"GTIN"|"MODEL_NUMBER"|"INTERNAL","movement_type": "OPENING"|"RECEIPT"|"SALE"|"RETURN"|"VOID"|"TRANSFER_OUT"|"TRANSFER_IN"|"ADJUSTMENT","tracking_method": "SERIALIZED"|"QUANTITY"
+            "branch_scope": "SINGLE"|"MULTIPLE"|"ALL","device_status": "IN_STOCK"|"RESERVED"|"IN_TRANSIT"|"SOLD"|"QUARANTINE"|"DAMAGED"|"WRITTEN_OFF","identifier_type": "IMEI"|"SERIAL"|"GTIN"|"MODEL_NUMBER"|"INTERNAL","movement_type": "OPENING"|"RECEIPT"|"SALE"|"RETURN"|"VOID"|"TRANSFER_OUT"|"TRANSFER_IN"|"ADJUSTMENT","receipt_status": "DRAFT"|"COMMITTED"|"CANCELLED","tracking_method": "SERIALIZED"|"QUANTITY"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -690,7 +789,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "branch_scope": ["SINGLE", "MULTIPLE", "ALL"],"device_status": ["IN_STOCK", "RESERVED", "IN_TRANSIT", "SOLD", "QUARANTINE", "DAMAGED", "WRITTEN_OFF"],"identifier_type": ["IMEI", "SERIAL", "GTIN", "MODEL_NUMBER", "INTERNAL"],"movement_type": ["OPENING", "RECEIPT", "SALE", "RETURN", "VOID", "TRANSFER_OUT", "TRANSFER_IN", "ADJUSTMENT"],"tracking_method": ["SERIALIZED", "QUANTITY"]
+            "branch_scope": ["SINGLE", "MULTIPLE", "ALL"],"device_status": ["IN_STOCK", "RESERVED", "IN_TRANSIT", "SOLD", "QUARANTINE", "DAMAGED", "WRITTEN_OFF"],"identifier_type": ["IMEI", "SERIAL", "GTIN", "MODEL_NUMBER", "INTERNAL"],"movement_type": ["OPENING", "RECEIPT", "SALE", "RETURN", "VOID", "TRANSFER_OUT", "TRANSFER_IN", "ADJUSTMENT"],"receipt_status": ["DRAFT", "COMMITTED", "CANCELLED"],"tracking_method": ["SERIALIZED", "QUANTITY"]
           }
         }
 } as const

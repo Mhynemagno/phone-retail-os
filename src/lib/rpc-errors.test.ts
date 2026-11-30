@@ -10,6 +10,12 @@ describe("toRpcError", () => {
     expect(toRpcError({ message: "last_owner" }).message).toMatch(/Owner/);
   });
 
+  it("maps the receiving error codes", () => {
+    for (const code of ["duplicate_identifier", "invalid_identifier", "receipt_not_draft", "missing_cost"]) {
+      expect(toRpcError({ message: code }).code).toBe(code);
+    }
+  });
+
   it("treats anything else as unknown", () => {
     expect(toRpcError({ message: "boom" }).code).toBe("unknown");
   });

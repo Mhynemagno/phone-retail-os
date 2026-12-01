@@ -1,0 +1,48 @@
+name: Load phone-model list
+
+# Loads the free TAC list (github.com/MoazEb/tac-database, MIT) into public.tac_models: `dev` -> the dev project,
+# `main` -> production (needs approval). Runs when this file changes on those branches, or by hand from the Actions tab.
+# To refresh the list, change TAC_LIST_COMMIT to a newer commit of that repository and push.
+# Plan: docs/superpowers/plans/2026-12-01-free-tac-list.md.
+on:
+  push:
+    branches: [dev, main]
+    paths: [".github/workflows/tac-list.yml"]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Commit of MoazEb/tac-database to load (default: TAC_LIST_COMMIT)"
+        required: false
+
+env:
+  TAC_LIST_COMMIT: 495795d7937d9a14c23fb1677c71f75baecb4e2f # 2026-10-30, 275,864 TACs
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'dev' }}
+    concurrency:
+      group: tac-list-${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Download the list
+        env:
+          COMMIT: ${{ inputs.commit || env.TAC_LIST_COMMIT }}
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be a full 40-character SHA"; exit 1; }
+          curl -fsSL --max-time 120 -o tac_full.csv "https://raw.githubusercontent.com/MoazEb/tac-database/$COMMIT/tac_full.csv"
+      - name: Load it
+        run: node scripts/load-tac-list.mjs tac_full.csv
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}

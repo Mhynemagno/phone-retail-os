@@ -73,6 +73,9 @@ Local settings live in `supabase/config.jsonc`; remote projects need the equival
   also turn on **Attack Protection → CAPTCHA** with Turnstile or hCaptcha keys, and add the widget to `/signup`.)
 - **Authentication → URL Configuration:** Site URL = the app URL for that environment; add redirect URLs
   `https://<app-domain>/**` (and `https://*-mhynemagno1.vercel.app/**` for dev previews).
+- **Email templates are optional.** Supabase only lets you edit them once a custom SMTP sender is set up. The app
+  also handles Supabase's default emails: sign-up links come back as `?code=...` and invites as `#access_token=...`
+  (handled by `/auth/confirm` and `/auth/hash`). Use our templates once SMTP is configured:
 - **Authentication → Emails → Confirm signup:** subject "Confirm your Mobile Retail OS account", body from
   `supabase/templates/confirmation.html` (links to `/auth/confirm`, which creates the company).
 - **Authentication → Emails → Invite user:** use the body of `supabase/templates/invite.html`. App invites link to

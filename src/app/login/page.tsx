@@ -13,6 +13,7 @@ async function RedirectIfSignedIn() {
 const LINK_ERRORS: Record<string, string> = {
   invite: "That link is invalid or has expired. Sign in, or ask for a new link.",
   setup: "Your email is confirmed, but we couldn't finish setting up your company. Sign in to try again.",
+  confirmed: "Your email is confirmed. Sign in to continue.",
 };
 
 async function LinkError({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {

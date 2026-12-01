@@ -22,6 +22,11 @@ test("scenario 6: a discounted Tabby sale with VAT is recorded exactly once", as
   await expect(line).toContainText("AED 289.00");
   await expect(line).toContainText(A05_IMEI);
 
+  // Tablet width: the payment panel must stay on screen (no sideways scrolling).
+  await page.setViewportSize({ width: 1024, height: 768 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
+  await expect(page.getByRole("button", { name: "Complete sale" })).toBeInViewport();
+
   const discount = page.getByLabel("Discount for SM-A055-4-64-BLK");
   await discount.fill("50");
   await discount.blur();

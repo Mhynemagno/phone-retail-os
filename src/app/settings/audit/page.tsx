@@ -21,7 +21,12 @@ async function Audit({ searchParams }: { searchParams: Promise<SearchParams> }) 
   const action = one(sp.action);
   const actor = one(sp.actor);
   const supabase = await createClient();
-  const people = (await supabase.from("profiles").select("id, full_name, email").order("full_name")).data ?? [];
+  const [peopleRes, branchesRes] = await Promise.all([
+    supabase.from("profiles").select("id, full_name, email").order("full_name"),
+    supabase.rpc("company_branches"),
+  ]);
+  const people = peopleRes.data ?? [];
+  const branchNames = new Map((branchesRes.data ?? []).map((b) => [b.id, b.name])); // e.g. a transfer's from/to
   const name = new Map(people.map((p) => [p.id, p.full_name || p.email || ""]));
 
   let query = supabase
@@ -87,7 +92,7 @@ async function Audit({ searchParams }: { searchParams: Promise<SearchParams> }) 
         period={`${parsed.filters.from}_to_${parsed.filters.to}`}
         empty="Nothing recorded for these filters."
         cols={[{ label: "When" }, { label: "Who" }, { label: "What" }, { label: "Details" }, { label: "Reason" }]}
-        rows={rows.map((r) => [formatDateTime(r.created_at), who(r), ACTIONS[r.action] ?? r.action, describeChange(r.before, r.after), r.reason ?? ""])}
+        rows={rows.map((r) => [formatDateTime(r.created_at), who(r), ACTIONS[r.action] ?? r.action, describeChange(r.before, r.after, branchNames), r.reason ?? ""])}
       />
       {rows.length === 500 && <p className="text-sm text-muted-foreground">Showing the newest 500. Narrow the dates to see older entries.</p>}
     </>

@@ -117,8 +117,9 @@ export function Pos({ branchId, branchCode, variants, methods, vatRate, canDisco
   const methodName = (id: string) => methods.find((m) => m.id === id)?.name ?? "";
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-      <div className="flex flex-col gap-4">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      {/* minmax(0,1fr) + min-w-0: the cart column shrinks (its table scrolls) so the payment panel stays on screen. */}
+      <div className="flex min-w-0 flex-col gap-4">
         <ScanInput onScan={onScan} inputRef={scanRef} />
         {feedback &&
           (feedback.ok ? (

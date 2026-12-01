@@ -28,15 +28,36 @@ export const ACTIONS: Record<string, string> = {
   void_sale: "Sale voided",
 };
 
-const show = (v: unknown) => (v === null || v === undefined ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** "key: before → after" for every changed key; plain "key: value" when there is no before. Ids are left out. */
-export function describeChange(before: unknown, after: unknown): string {
+/** A value as people read it: known ids become names, unknown ids and empty lists disappear (undefined), lists are counted. */
+function show(v: unknown, names: ReadonlyMap<string, string>): string | undefined {
+  if (v === null || v === undefined) return "—";
+  if (typeof v === "string" && UUID.test(v)) return names.get(v);
+  if (Array.isArray(v)) {
+    if (v.length === 0) return undefined;
+    return v.every((x) => x && typeof x === "object") ? plural(v.length, "line") : String(v.length);
+  }
+  if (typeof v === "object") return JSON.stringify(v).slice(0, 80);
+  return String(v);
+}
+
+/** "key: before → after" for every changed key; plain "key: value" when there is no before. Ids and empty lists are left out. */
+export function describeChange(before: unknown, after: unknown, names: ReadonlyMap<string, string> = new Map()): string {
   const b = (before && typeof before === "object" ? before : {}) as Record<string, unknown>;
   const a = (after && typeof after === "object" ? after : {}) as Record<string, unknown>;
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => !k.endsWith("_id") && k !== "id");
-  return keys
-    .filter((k) => !before || show(b[k]) !== show(a[k]))
-    .map((k) => (before ? `${k}: ${show(b[k])} → ${show(a[k])}` : `${k}: ${show(a[k])}`))
-    .join("; ");
+  const parts: string[] = [];
+  for (const k of keys) {
+    const was = show(b[k], names);
+    const now = show(a[k], names);
+    if (before) {
+      if (was === now || (was === undefined && now === undefined)) continue;
+      parts.push(`${k}: ${was ?? "—"} → ${now ?? "—"}`);
+    } else if (now !== undefined) {
+      parts.push(`${k}: ${now}`);
+    }
+  }
+  return parts.join("; ");
 }

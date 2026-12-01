@@ -11,4 +11,14 @@ describe("describeChange", () => {
   it("lists new values when there is no before, without ids", () => {
     expect(describeChange(null, { code: "DXB-03", name: "Mirdif", branch_id: "x" })).toBe("code: DXB-03; name: Mirdif");
   });
+  it("names known ids, drops unknown ids, and summarises lists instead of dumping them", () => {
+    const A = "471b5223-b0ec-4642-93ba-225f1c9460a2";
+    const B = "7cfd7fde-2975-4516-998e-9f215133e6ba";
+    const names = new Map([[A, "Second Branch"], [B, "Main Branch"]]);
+    expect(describeChange(null, { from: B, to: A, items: [{ variant_id: "x", quantity: 3 }] }, names)).toBe(
+      "from: Main Branch; to: Second Branch; items: 1 line",
+    );
+    expect(describeChange(null, { devices: [], items: [{ a: 1 }, { a: 2 }], other: "0b6f1c1e-3c2d-4e5f-8a9b-0c1d2e3f4a5b" })).toBe("items: 2 lines");
+    expect(describeChange(null, { devices: ["d1", "d2"] })).toBe("devices: 2");
+  });
 });

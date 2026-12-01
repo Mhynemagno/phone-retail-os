@@ -140,6 +140,12 @@ If the app or Supabase is unreachable, keep selling on paper and enter everythin
 
 Known limits: sales entered afterwards carry the entry time, not the paper time, so that day's hourly figures shift.
 
+## Server region
+
+`vercel.json` runs the app's server functions in **bom1 (Mumbai)**, next to both Supabase projects (ap-south-1).
+Before this (2026-12-01) they ran in iad1 (Washington, D.C.), so every database call crossed the world. If the
+database ever moves, move this region with it.
+
 ## Go-live (Phase 9)
 
 The owner checklist (plans, secrets, email sender, production auth settings, captcha, GitHub approval) is in

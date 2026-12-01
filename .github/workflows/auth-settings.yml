@@ -1,0 +1,30 @@
+name: Auth settings check
+
+# Sign-up must never be on while "Confirm email" is off (see scripts/check-auth-settings.mjs). Dashboard settings
+# can change at any time, so this also runs daily. Project URLs and publishable keys are public values.
+on:
+  push:
+    branches: [dev, main]
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: dev
+            url: https://flpgjmqaafmfntixvmcr.supabase.co
+            key: sb_publishable_2FNg6tq8W7c7UNA-6kFvVg_kj_Cts3l
+          - label: production
+            url: https://wowauwwobpqrrsqjjroh.supabase.co
+            key: sb_publishable_IiKRtGFHSnPAWVCFPC4gSA_fVPvXofr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check-auth-settings.mjs "${{ matrix.url }}" "${{ matrix.key }}" "${{ matrix.label }}"

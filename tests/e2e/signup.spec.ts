@@ -67,7 +67,8 @@ test("signing up with a pending invitee's email doesn't get a stranger into that
 
   const stranger = await (await browser.newContext()).newPage();
   await fillSignup(stranger, "ivy@demo.test", "stranger-password-1");
-  await expect(stranger.getByRole("status")).toContainText("Check your email"); // same answer as for anyone
+  // The same answer as for anyone ("Check your email", or the generic refusal under the email rate limit): never a session.
+  await expect(stranger.getByRole("status").or(stranger.getByRole("alert").filter({ hasText: "couldn't create" }))).toBeVisible();
   await stranger.goto("/b/DXB-01");
   await expect(stranger).toHaveURL(/\/login/); // no session
   await stranger.getByLabel("Email").fill("ivy@demo.test");

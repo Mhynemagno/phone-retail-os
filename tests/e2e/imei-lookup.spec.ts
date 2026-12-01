@@ -66,8 +66,16 @@ test("a manager is taken to the catalog with the new model pre-filled", async ({
   await expect(form.getByLabel("Model")).toHaveValue("Nova 9");
 });
 
-test("only 8-digit TACs ever left the app", async () => {
+test("a phone in the free phone-model list is identified without asking the outside database", async ({ page }) => {
+  await scan(page, makeImei("35999905", "000008"));
+  const dialog = page.getByRole("dialog", { name: "We don't know this code yet" });
+  await expect(dialog.getByRole("status")).toContainText("Looks like Samsung Galaxy A05 (from the open phone list)");
+  await expect(dialog.getByRole("radio", { name: /Galaxy A05/ })).toBeChecked();
+});
+
+test("only 8-digit TACs ever left the app, and none the free list knows", async () => {
   const queries = (await (await fetch(`http://127.0.0.1:${MOCK_IMEI_PORT}/__queries`)).json()) as string[];
   expect(queries.length).toBeGreaterThan(0);
   for (const q of queries) expect(q).toMatch(/^\d{8}$/);
+  expect(queries).not.toContain("35999905");
 });

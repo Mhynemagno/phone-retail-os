@@ -36,7 +36,7 @@ $$, array['adjust_stock','assign_staff','delete_role','my_access','save_role',
         'request_transfer','approve_transfer','cancel_transfer','dispatch_transfer','receive_transfer','close_transfer','company_branches',
         'report_sales_daily','report_payments','report_products','report_staff','report_stock','report_stock_integrity','import_opening_stock',
         'my_subscription','create_branch','am_platform_admin','platform_companies','platform_set_subscription',
-        'save_company_settings','save_payment_method','take_external_lookup'],
+        'save_company_settings','save_payment_method','take_external_lookup','lookup_tac_model'],
   'authenticated can call only the intended RPCs');
 
 select * from finish();

@@ -204,7 +204,7 @@ export function ReceiptEditor({
         suggestion: askOutside ? "loading" : undefined,
       });
       if (askOutside) {
-        // Ask an outside IMEI database in the background; the picker works meanwhile and if it finds nothing.
+        // Look the phone up in the background (free list, then any outside database); the picker works meanwhile.
         void suggestModelAction(scanned.value)
           .then((s) => (s.ok ? s.data : null))
           .catch(() => null)

@@ -140,6 +140,24 @@ If the app or Supabase is unreachable, keep selling on paper and enter everythin
 
 Known limits: sales entered afterwards carry the entry time, not the paper time, so that day's hourly figures shift.
 
+## Free phone-model list
+
+Unknown phones are first looked up in a stored copy of a free TAC list (first 8 IMEI digits -> brand and model), before
+any paid provider. Source: [MoazEb/tac-database](https://github.com/MoazEb/tac-database) (MIT licence; built from
+Osmocom's list and Optus' public TAC list). Plan: `docs/superpowers/plans/2026-12-01-free-tac-list.md`.
+
+- **Load or refresh:** the "Load phone-model list" workflow runs when `.github/workflows/tac-list.yml` changes on `dev`
+  (dev project) or `main` (production, needs approval). To refresh, set `TAC_LIST_COMMIT` there to a newer commit of
+  that repository and push. Once the file is on `main` it can also be run by hand (Actions -> Run workflow). It replaces
+  the whole list in one transaction (~275k rows, ~26 MB) and refuses a file with fewer than 100,000 rows.
+- **First deploy to a project:** migration 0023 must be applied before the list loads; if the load ran first and
+  failed, re-run that workflow run.
+- **Locally:** `npx supabase db reset` seeds one fictional TAC. For the full list:
+  `DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres node scripts/load-tac-list.mjs tac_full.csv`.
+- The list is shared by every company and only readable through `lookup_tac_model()` (needs `inventory.receive`).
+- **Licence:** the repo is MIT, but some of its sources carry other terms (Osmocom's list is reportedly CC-BY-SA). Fine for the
+  practice project; get this checked before charging real shops.
+
 ## Outside IMEI lookup (optional)
 
 When staff receive a phone whose IMEI prefix the shop has never seen, the app can ask an outside IMEI database what

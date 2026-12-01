@@ -112,16 +112,22 @@ export async function cancelReceiptAction(receiptId: string): Promise<Result> {
 }
 
 /**
- * What model an unknown IMEI probably is, from an outside IMEI database (plan 2026-12-01-imei-lookup). Sends only the
- * TAC, stores nothing, counts against the company's daily allowance, and never blocks receiving: null on any problem.
+ * What model an unknown IMEI probably is. First the stored free phone-model list (plan 2026-12-01-free-tac-list), then,
+ * only if configured, an outside IMEI database (plan 2026-12-01-imei-lookup), which is sent only the TAC, stores
+ * nothing and counts against the company's daily allowance. Never blocks receiving: null on any problem.
  */
 export async function suggestModelAction(imei: string): Promise<Result<ModelGuess | null>> {
-  const provider = providerFromEnv(process.env);
-  if (!provider || !/^\d{15}$/.test(imei) || !luhnValid(imei)) return { ok: true, data: null };
+  if (!/^\d{15}$/.test(imei) || !luhnValid(imei)) return { ok: true, data: null };
+  const tac = imei.slice(0, 8);
   const supabase = await createClient();
+  const { data: listed, error: listError } = await supabase.rpc("lookup_tac_model", { p_tac: tac });
+  if (listed?.[0]) return { ok: true, data: { ...listed[0], source: "the open phone list" } };
+  if (listError && toRpcError(listError).code !== "forbidden")
+    console.error(JSON.stringify({ level: "warn", event: "tac_list_lookup_failed", tac, message: listError.message.slice(0, 200) }));
+  const provider = providerFromEnv(process.env);
+  if (!provider) return { ok: true, data: null };
   const { data: allowed, error } = await supabase.rpc("take_external_lookup");
   if (error || !allowed) return { ok: true, data: null }; // not permitted, or today's allowance is used up
-  const tac = imei.slice(0, 8);
   try {
     return { ok: true, data: await provider.lookup(tac, AbortSignal.timeout(4000)) };
   } catch (e) {

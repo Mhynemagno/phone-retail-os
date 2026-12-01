@@ -1035,6 +1035,20 @@ isOneToOne: false
       referencedColumns: ["organization_id","id"]
     }
                   ]
+                },"tac_models": {
+                  Row: {
+                    "brand": string,"model": string,"tac": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand": string,"model": string,"tac": string
+                  }
+                  Update: {
+                    "brand"?: string,"model"?: string,"tac"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"transfer_receipts": {
                   Row: {
                     "created_at": string,"id": string,"idempotency_key": string,"organization_id": string,"payload_hash": string,"received_by": string,"transfer_id": string
@@ -1121,6 +1135,11 @@ isOneToOne: false
                            },
 "lookup_identifier":
 { Args: { "p_value": string }; Returns: Json
+                           },
+"lookup_tac_model":
+{ Args: { "p_tac": string }; Returns: {
+              "brand": string,"model": string
+            }[]
                            },
 "map_identifier":
 { Args: { "p_kind": string,"p_model_id": string,"p_value": string,"p_variant_id": string }; Returns: undefined

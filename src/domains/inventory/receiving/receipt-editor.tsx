@@ -20,7 +20,10 @@ import {
   removeLineAction,
   setLineAction,
   type LookupResult,
+  suggestModelAction,
 } from "./actions";
+import Link from "next/link";
+import { matchCatalog } from "@/domains/lookup/external/match";
 import type { CatalogVariant, Receipt } from "./queries";
 import { ScanInput } from "./scan-input";
 
@@ -30,6 +33,8 @@ type Picker = {
   variants: CatalogVariant[];
   scanned: ClassifiedIdentifier;
   canRemember: boolean;
+  /** Outside IMEI database's guess for an unknown phone: loading, none, or what it said and whether it's in the catalog. */
+  suggestion?: "loading" | null | { brand: string; model: string; source: string; matched: number };
 };
 
 /** The newest phone line, so a dual-SIM phone's 2nd IMEI can attach to it even before the page refreshes. */
@@ -58,7 +63,17 @@ function fitsProduct(r: LookupResult, variantId: string) {
   return false;
 }
 
-export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Receipt; catalog: CatalogVariant[]; branchCode: string }) {
+export function ReceiptEditor({
+  receipt,
+  catalog,
+  branchCode,
+  canAddProducts,
+}: {
+  receipt: Receipt;
+  catalog: CatalogVariant[];
+  branchCode: string;
+  canAddProducts: boolean;
+}) {
   const router = useRouter();
   const byId = useMemo(() => new Map(catalog.map((v) => [v.id, v])), [catalog]);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -176,6 +191,7 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
       setChoice("");
       setRemember(false);
       pickerOpenRef.current = true;
+      const askOutside = r.match === "none" && scanned.kind === "IMEI";
       setPicker({
         title: r.match === "model" ? "Which product is this?" : "We don't know this code yet",
         description:
@@ -185,7 +201,30 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
         variants,
         scanned,
         canRemember: r.match === "none",
+        suggestion: askOutside ? "loading" : undefined,
       });
+      if (askOutside) {
+        // Ask an outside IMEI database in the background; the picker works meanwhile and if it finds nothing.
+        void suggestModelAction(scanned.value)
+          .then((s) => (s.ok ? s.data : null))
+          .catch(() => null)
+          .then((guess) => {
+            const matches = guess ? matchCatalog(guess, variants) : [];
+            setPicker((p) => {
+              if (!p || p.scanned.value !== scanned.value) return p; // a different scan is open now
+              const first = p.variants.filter((v) => matches.includes(v.id));
+              return {
+                ...p,
+                variants: [...first, ...p.variants.filter((v) => !matches.includes(v.id))],
+                suggestion: guess ? { ...guess, matched: matches.length } : null,
+              };
+            });
+            if (matches.length === 1) {
+              setChoice((c) => c || matches[0]);
+              setRemember(true); // recognised locally from now on: no further outside lookups for this model
+            }
+          });
+      }
     },
     [addUnit, byId, catalog, receive, report, router, setPending],
   );
@@ -402,6 +441,29 @@ export function ReceiptEditor({ receipt, catalog, branchCode }: { receipt: Recei
             <DialogTitle>{picker?.title}</DialogTitle>
             <DialogDescription>{picker?.description}</DialogDescription>
           </DialogHeader>
+          {picker?.suggestion === "loading" && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Looking this phone up…
+            </p>
+          )}
+          {picker?.suggestion && picker.suggestion !== "loading" && (
+            <p role="status" className="text-sm">
+              Looks like{" "}
+              <strong>
+                {picker.suggestion.brand} {picker.suggestion.model}
+              </strong>{" "}
+              <span className="text-muted-foreground">(from {picker.suggestion.source})</span>.{" "}
+              {picker.suggestion.matched === 0 && !canAddProducts && "Not in your catalog yet: ask a manager to add it."}
+              {picker.suggestion.matched === 0 && canAddProducts && (
+                <Link
+                  className="underline underline-offset-4"
+                  href={`/b/${encodeURIComponent(branchCode)}/catalog?${new URLSearchParams({ brand: picker.suggestion.brand, model: picker.suggestion.model })}`}
+                >
+                  Not in your catalog yet: add it
+                </Link>
+              )}
+            </p>
+          )}
           <RadioGroup value={choice} onValueChange={(v) => setChoice(String(v))} className="flex max-h-72 flex-col gap-2 overflow-y-auto">
             {picker?.variants.map((v) => (
               <label key={v.id} className="flex items-center gap-2 text-sm">

@@ -17,7 +17,16 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 const text = (f: FormData, k: string) => String(f.get(k) ?? "");
 
-export function NewModelForm({ branchCode, brands }: { branchCode: string; brands: string[] }) {
+export function NewModelForm({
+  branchCode,
+  brands,
+  defaults,
+}: {
+  branchCode: string;
+  brands: string[];
+  /** Pre-filled from an outside IMEI lookup ("Not in your catalog yet: add it"). */
+  defaults?: { brand: string; model: string };
+}) {
   const router = useRouter();
   return (
     <ActionForm
@@ -26,7 +35,7 @@ export function NewModelForm({ branchCode, brands }: { branchCode: string; brand
       onDone={(r) => router.push(`/b/${encodeURIComponent(branchCode)}/catalog/${r.id}`)}
     >
       <Field label="Brand">
-        <input name="brand" list="brand-names" required maxLength={80} className={input} />
+        <input name="brand" list="brand-names" required maxLength={80} defaultValue={defaults?.brand} className={input} />
         <datalist id="brand-names">
           {brands.map((b) => (
             <option key={b} value={b} />
@@ -34,7 +43,7 @@ export function NewModelForm({ branchCode, brands }: { branchCode: string; brand
         </datalist>
       </Field>
       <Field label="Model">
-        <input name="name" required maxLength={120} className={input} />
+        <input name="name" required maxLength={120} defaultValue={defaults?.model} className={input} />
       </Field>
     </ActionForm>
   );

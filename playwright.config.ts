@@ -1,5 +1,6 @@
 import { execSync } from "node:child_process";
 import { defineConfig, devices } from "@playwright/test";
+import { MOCK_IMEI_KEY, MOCK_IMEI_PORT } from "./tests/support/mock-imei-provider";
 
 // E2E runs against the LOCAL Supabase stack (never the cloud dev/prod projects).
 function localSupabaseEnv(): Record<string, string> {
@@ -8,6 +9,10 @@ function localSupabaseEnv(): Record<string, string> {
     NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
     SUPABASE_SECRET_KEY: status.SECRET_KEY,
+    // Outside IMEI lookups go to the local mock started in global-setup.ts (never a real provider in tests).
+    IMEI_LOOKUP_PROVIDER: "hicelltek",
+    IMEI_LOOKUP_API_KEY: MOCK_IMEI_KEY,
+    IMEI_LOOKUP_BASE_URL: `http://127.0.0.1:${MOCK_IMEI_PORT}`,
   };
 }
 

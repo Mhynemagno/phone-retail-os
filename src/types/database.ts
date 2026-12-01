@@ -245,6 +245,26 @@ isOneToOne: false
       referencedColumns: ["organization_id","id"]
     }
                   ]
+                },"external_lookup_usage": {
+                  Row: {
+                    "count": number,"day": string,"organization_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "count"?: number,"day": string,"organization_id": string
+                  }
+                  Update: {
+                    "count"?: number,"day"?: string,"organization_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "external_lookup_usage_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"import_batches": {
                   Row: {
                     "created_at": string,"created_by": string,"file_name": string,"id": string,"idempotency_key": string,"organization_id": string,"payload_hash": string,"report": NonNullable<Json>,"row_count": number
@@ -1190,6 +1210,9 @@ isOneToOne: false
                            },
 "set_receipt_line":
 { Args: { "p_line_id": string,"p_quantity": number,"p_unit_cost": number }; Returns: undefined
+                           },
+"take_external_lookup":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "void_sale":
 { Args: { "p_idempotency_key": string,"p_reason": string,"p_sale_id": string }; Returns: string

@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { toRpcError } from "@/lib/rpc-errors";
+import { providerFromEnv, type ModelGuess } from "@/domains/lookup/external/providers";
+import { luhnValid } from "@/domains/lookup/identifiers";
 import { createClient } from "@/lib/supabase/server";
 
 export type Result<T = undefined> = { ok: true; data: T } | { ok: false; error: string; code?: string };
@@ -108,3 +110,23 @@ export async function cancelReceiptAction(receiptId: string): Promise<Result> {
   const { error } = await supabase.rpc("cancel_receipt", { p_receipt_id: uuid.parse(receiptId) });
   return error ? fail(error) : { ok: true, data: undefined };
 }
+
+/**
+ * What model an unknown IMEI probably is, from an outside IMEI database (plan 2026-12-01-imei-lookup). Sends only the
+ * TAC, stores nothing, counts against the company's daily allowance, and never blocks receiving: null on any problem.
+ */
+export async function suggestModelAction(imei: string): Promise<Result<ModelGuess | null>> {
+  const provider = providerFromEnv(process.env);
+  if (!provider || !/^\d{15}$/.test(imei) || !luhnValid(imei)) return { ok: true, data: null };
+  const supabase = await createClient();
+  const { data: allowed, error } = await supabase.rpc("take_external_lookup");
+  if (error || !allowed) return { ok: true, data: null }; // not permitted, or today's allowance is used up
+  const tac = imei.slice(0, 8);
+  try {
+    return { ok: true, data: await provider.lookup(tac, AbortSignal.timeout(4000)) };
+  } catch (e) {
+    console.error(JSON.stringify({ level: "warn", event: "imei_lookup_failed", provider: provider.name, tac, message: String(e).slice(0, 200) }));
+    return { ok: true, data: null };
+  }
+}
+

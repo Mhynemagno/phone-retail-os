@@ -6,6 +6,8 @@ export type CatalogVariant = {
   modelId: string;
   sku: string;
   label: string;
+  brand: string;
+  model: string;
   tracking: "SERIALIZED" | "QUANTITY";
   imeiCount: number;
 };
@@ -52,6 +54,8 @@ export async function getReceivableCatalog(): Promise<CatalogVariant[]> {
     modelId: v.model_id,
     sku: v.sku,
     label: variantLabel(v),
+    brand: v.product_models?.brands?.name ?? "",
+    model: v.product_models?.name ?? "",
     tracking: v.tracking_method,
     imeiCount: v.imei_count,
   }));

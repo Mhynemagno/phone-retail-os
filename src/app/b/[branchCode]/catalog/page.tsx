@@ -20,7 +20,13 @@ async function Catalog({ params, searchParams }: PageProps<"/b/[branchCode]/cata
       <form method="get" role="search" className="flex gap-2">
         <Input name="q" defaultValue={q} placeholder="Brand, model or SKU" aria-label="Search the catalog" className="h-8 max-w-xs" />
       </form>
-      {canManage && <NewModelForm branchCode={branch.code} brands={brands} />}
+      {canManage && (
+        <NewModelForm
+          branchCode={branch.code}
+          brands={brands}
+          defaults={{ brand: typeof sp.brand === "string" ? sp.brand.slice(0, 80) : "", model: typeof sp.model === "string" ? sp.model.slice(0, 120) : "" }}
+        />
+      )}
       {models.length === 0 ? (
         <p className="text-sm text-muted-foreground">{q ? "Nothing matches." : "No products yet."}</p>
       ) : (

@@ -140,6 +140,23 @@ If the app or Supabase is unreachable, keep selling on paper and enter everythin
 
 Known limits: sales entered afterwards carry the entry time, not the paper time, so that day's hourly figures shift.
 
+## Outside IMEI lookup (optional)
+
+When staff receive a phone whose IMEI prefix the shop has never seen, the app can ask an outside IMEI database what
+model it is and pre-select the matching product. Plan: `docs/superpowers/plans/2026-12-01-imei-lookup.md`.
+
+- **Off until configured.** In Vercel (Preview for dev, Production for prod), add server-only variables:
+  `IMEI_LOOKUP_PROVIDER` = `hicelltek` (or `imeicheckpro`) and `IMEI_LOOKUP_API_KEY` = your key, then redeploy.
+- **Only the first 8 digits (TAC: the model, not the phone) are sent.** Nothing the provider returns is stored (their
+  terms forbid it); staff confirming the product saves the shop's own "this prefix = this product" mapping, so each
+  model is looked up once.
+- **Cost cap:** 50 outside lookups per company per day; then the normal "pick the product" dialog is used.
+- **Choosing a provider (do this before paying):** sign up for HiCellTek's free trial (100 lookups / 14 days), add the
+  key on dev, then receive ~20 real phones from your stock, including your best sellers and a few rare models. Count
+  how many are identified correctly. Read the provider's terms on storing results before going live.
+- **If a provider is down or slow** (4 s timeout), receiving works exactly as before; a warning line with the TAC (never
+  the IMEI) appears in the logs.
+
 ## Server region
 
 `vercel.json` runs the app's server functions in **bom1 (Mumbai)**, next to both Supabase projects (ap-south-1).

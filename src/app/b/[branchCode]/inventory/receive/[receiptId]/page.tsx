@@ -8,7 +8,7 @@ import { formatDateTime } from "@/lib/format";
 
 async function ReceiptView({ params }: { params: Promise<{ branchCode: string; receiptId: string }> }) {
   const { branchCode, receiptId } = await params;
-  const { branch } = await requireBranchPermission(branchCode, "inventory.receive");
+  const { ctx, branch } = await requireBranchPermission(branchCode, "inventory.receive");
   const [receipt, catalog] = await Promise.all([getReceipt(receiptId), getReceivableCatalog()]);
   if (!receipt || receipt.branchId !== branch.id) notFound();
 
@@ -20,7 +20,7 @@ async function ReceiptView({ params }: { params: Promise<{ branchCode: string; r
         {receipt.reference && ` · ${receipt.reference}`}
       </p>
       {receipt.status === "DRAFT" ? (
-        <ReceiptEditor receipt={receipt} catalog={catalog} branchCode={branch.code} />
+        <ReceiptEditor receipt={receipt} catalog={catalog} branchCode={branch.code} canAddProducts={ctx.permissions.includes("catalog.manage")} />
       ) : (
         <>
           <p className="font-medium">{receipt.status === "COMMITTED" ? "This delivery has been received." : "This session was discarded."}</p>

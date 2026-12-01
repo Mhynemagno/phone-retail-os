@@ -34,7 +34,7 @@ async function SignupGate() {
       </p>
     );
   }
-  return <SignupForm />;
+  return <SignupForm captchaSiteKey={env.NEXT_PUBLIC_TURNSTILE_SITE_KEY} />;
 }
 
 export default function SignupPage() {

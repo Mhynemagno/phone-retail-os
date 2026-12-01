@@ -1,7 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState } from "react";
+import Script from "next/script";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,8 +19,12 @@ const FIELDS: Array<{ name: keyof SignupInput; label: string; type?: string; aut
   { name: "password", label: "Password", type: "password", autoComplete: "new-password", hint: "At least 8 characters" },
 ];
 
-export function SignupForm() {
+type Turnstile = { render: (el: HTMLElement, opts: { sitekey: string; callback: (t: string) => void; "expired-callback": () => void }) => void };
+
+export function SignupForm({ captchaSiteKey }: { captchaSiteKey?: string }) {
   const [error, setError] = useState<string | null>(null);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const captchaBox = useRef<HTMLDivElement>(null);
   const [checkEmail, setCheckEmail] = useState(false);
   const form = useForm<SignupInput>({
     resolver: zodResolver(signupInput),
@@ -31,7 +36,7 @@ export function SignupForm() {
     setError(null);
     let result: Awaited<ReturnType<typeof signUp>>;
     try {
-      result = await signUp(values);
+      result = await signUp(values, captcha ?? undefined);
     } catch {
       return setError("Connection problem. Please try again.");
     }
@@ -77,7 +82,21 @@ export function SignupForm() {
           {error}
         </p>
       )}
-      <Button type="submit" disabled={isSubmitting}>
+      {captchaSiteKey && (
+        <>
+          <Script
+            src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+            onLoad={() => {
+              const t = (window as unknown as { turnstile?: Turnstile }).turnstile;
+              if (t && captchaBox.current) {
+                t.render(captchaBox.current, { sitekey: captchaSiteKey, callback: setCaptcha, "expired-callback": () => setCaptcha(null) });
+              }
+            }}
+          />
+          <div ref={captchaBox} aria-label="Security check" />
+        </>
+      )}
+      <Button type="submit" disabled={isSubmitting || (!!captchaSiteKey && !captcha)}>
         {isSubmitting ? "Creating your company…" : "Create company"}
       </Button>
     </form>

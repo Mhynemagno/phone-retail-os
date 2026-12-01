@@ -6,7 +6,7 @@ import { finishRegistration } from "@/domains/org/register";
 import { signupInput, type SignupInput } from "@/domains/org/signup";
 import { createClient } from "@/lib/supabase/server";
 
-export async function signUp(input: SignupInput): Promise<{ error: string } | { checkEmail: true } | void> {
+export async function signUp(input: SignupInput, captchaToken?: string): Promise<{ error: string } | { checkEmail: true } | void> {
   const parsed = signupInput.safeParse(input);
   if (!parsed.success) return { error: "Some of the information is missing or invalid." };
   const v = parsed.data;
@@ -19,6 +19,7 @@ export async function signUp(input: SignupInput): Promise<{ error: string } | { 
     password: v.password,
     options: {
       emailRedirectTo: `${origin}/auth/confirm`,
+      captchaToken: captchaToken?.slice(0, 4096) || undefined, // verified by Supabase when CAPTCHA is on in Auth settings
       data: { full_name: v.fullName, company_name: v.companyName, branch_name: v.branchName, branch_code: v.branchCode },
     },
   });

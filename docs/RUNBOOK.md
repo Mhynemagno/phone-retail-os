@@ -137,3 +137,36 @@ If the app or Supabase is unreachable, keep selling on paper and enter everythin
 
 Known limits: sales entered afterwards carry the entry time, not the paper time, so that day's hourly figures shift.
 
+## Go-live (Phase 9)
+
+The owner checklist (plans, secrets, email sender, production auth settings, captcha, GitHub approval) is in
+[docs/superpowers/plans/2026-12-01-phase-9-go-live.md](superpowers/plans/2026-12-01-phase-9-go-live.md). Production
+migrations only run when `dev` is merged into `main` **and** the "Deploy database → production" job is approved.
+
+**Auth settings guard:** the "Auth settings check" workflow runs on every push and daily. It fails if either project
+has sign-up on with "Confirm email" off (anyone could take over a pending invitee's account). Run it yourself:
+`node scripts/check-auth-settings.mjs https://<ref>.supabase.co <publishable key> <label>`.
+
+**Load test** (before real data; never on a real company: the script refuses any company not named `LOADTEST...`
+unless the target is local):
+
+```bash
+LOADTEST_URL=https://<ref>.supabase.co LOADTEST_KEY=<publishable key> LOADTEST_USERS=<owner email>,<staff email> LOADTEST_PASSWORD=<their password> node scripts/load-test.mjs --branch <code> --sku <counted SKU> --vus 20 --seconds 60
+```
+
+Pass: reads p95 < 800 ms, sales p95 < 1,500 ms, no errors, every balance agrees with the ledger. Local baseline
+(2026-12-01, 20 staff, 30 s): 1,715 operations, p95 4 ms (reads) / 7 ms (sales), 0 errors, ledger clean. Delete the
+LOADTEST company afterwards (platform admin, SQL editor: `delete from public.organizations where name like 'LOADTEST%'`).
+
+**Restore drill** (Supabase Pro; do it once before go-live, then quarterly):
+1. Supabase prod → Database → Backups: note the latest daily backup time.
+2. Restore it **into a new, temporary project** (never over prod): Backups → "Restore to a new project".
+3. In the temporary project's SQL editor check: `select count(*) from public.sales;`,
+   `select count(*) from public.inventory_movements;`, and that `select * from app.inventory_reconciliation_issues();`
+   returns no rows.
+4. Write down how long it took and what was checked, then pause/delete the temporary project.
+
+**Server errors:** each one is a single JSON line in Vercel → Logs (`"level":"error"`), with a `digest` the user sees
+on the error page. The line never contains request bodies, cookies, headers or query strings. Search the logs by
+digest when someone reports a problem.
+

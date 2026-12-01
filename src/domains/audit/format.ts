@@ -37,6 +37,7 @@ function show(v: unknown, names: ReadonlyMap<string, string>): string | undefine
   if (typeof v === "string" && UUID.test(v)) return names.get(v);
   if (Array.isArray(v)) {
     if (v.length === 0) return undefined;
+    if (v.every((x) => typeof x === "string" && names.has(x))) return v.map((x) => names.get(x)).join(", ");
     return v.every((x) => x && typeof x === "object") ? plural(v.length, "line") : String(v.length);
   }
   if (typeof v === "object") return JSON.stringify(v).slice(0, 80);
@@ -48,15 +49,16 @@ export function describeChange(before: unknown, after: unknown, names: ReadonlyM
   const b = (before && typeof before === "object" ? before : {}) as Record<string, unknown>;
   const a = (after && typeof after === "object" ? after : {}) as Record<string, unknown>;
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => !k.endsWith("_id") && k !== "id");
+  const label = (k: string) => (k === "branch_ids" ? "branches" : k);
   const parts: string[] = [];
   for (const k of keys) {
     const was = show(b[k], names);
     const now = show(a[k], names);
     if (before) {
       if (was === now || (was === undefined && now === undefined)) continue;
-      parts.push(`${k}: ${was ?? "—"} → ${now ?? "—"}`);
+      parts.push(`${label(k)}: ${was ?? "—"} → ${now ?? "—"}`);
     } else if (now !== undefined) {
-      parts.push(`${k}: ${now}`);
+      parts.push(`${label(k)}: ${now}`);
     }
   }
   return parts.join("; ");

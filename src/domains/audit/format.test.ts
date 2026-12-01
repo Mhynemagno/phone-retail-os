@@ -21,4 +21,8 @@ describe("describeChange", () => {
     expect(describeChange(null, { devices: [], items: [{ a: 1 }, { a: 2 }], other: "0b6f1c1e-3c2d-4e5f-8a9b-0c1d2e3f4a5b" })).toBe("items: 2 lines");
     expect(describeChange(null, { devices: ["d1", "d2"] })).toBe("devices: 2");
   });
+  it("shows branch lists by name", () => {
+    const A = "471b5223-b0ec-4642-93ba-225f1c9460a2";
+    expect(describeChange({ branch_ids: [] }, { branch_ids: [A] }, new Map([[A, "Second Branch"]]))).toBe("branches: — → Second Branch");
+  });
 });

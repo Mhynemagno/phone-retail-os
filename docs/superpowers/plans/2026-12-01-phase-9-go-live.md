@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (chosen). Checkbox steps.
 
-**Goal:** get production running for a pilot shop safely. Some steps need the owner's accounts, money or approval; those are the **owner checklist** below. Everything else is engineering in this repo.
+**Goal:** make sure everything works on **dev** first, then (later, when wanted) get production running safely. Some steps need the owner's accounts, money or approval; those are the **owner checklist** below. Everything else is engineering in this repo.
 
 **Spec:** [PROJECT_BLUEPRINT.md](../../../PROJECT_BLUEPRINT.md) §13 (backups, tested restore, error monitoring, outage procedure, realistic load), §15 (commercial hosting plans), and §16 scenario 8.
 
@@ -18,9 +18,11 @@
 
 Do them in this order. Each says where to click.
 
-1. **Plans:**
-   - Upgrade **Supabase prod to Pro**: daily backups, no pausing.
-   - Upgrade **Vercel to Pro**: Hobby isn't allowed for commercial use.
+1. **Plans: not for now.** The owner decided on 2026-12-01 that this is a practice project and stays on the free plans. That's fine for practice, with these limits:
+   - free Supabase projects pause after about a week without activity (resume them in the dashboard) and have no daily backups, so the restore drill below can't be done;
+   - Vercel Hobby is non-commercial only.
+
+   Upgrade to Pro only before real shops use it.
 2. **Secrets in Vercel:** Settings → Environment Variables, both as type *Sensitive*.
    - **Production:** `SUPABASE_SECRET_KEY`, the secret key of the prod project.
    - **Preview:** `SUPABASE_SECRET_KEY`, the secret key of the dev project.
